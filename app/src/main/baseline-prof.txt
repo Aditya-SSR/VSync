@@ -1,0 +1,4 @@
+# Hand-written baseline profile: pre-compile the app's own code and the hot Compose paths.
+# (Compose and Material ship their own profiles; this covers V-Sync's screens and widgets.)
+HSPLcom/minimallabs/vsync/**;->**(**)**
+Lcom/minimallabs/vsync/**;

@@ -47,10 +47,19 @@ object OtpPrompt {
     private var auto: Job? = null
     private var successTimer: Job? = null
 
+    /** Debug builds only: show the prompt in a given state without touching VTOP (`--es preview_otp fetching|failed|verifying`). */
+    fun debugPreview(kind: String) {
+        val phase = when (kind) { "failed" -> OtpAutoPhase.Failed; "verifying" -> OtpAutoPhase.Verifying; "off" -> OtpAutoPhase.NotEnabled; else -> OtpAutoPhase.Fetching }
+        state = OtpChallenge(isActive = true, remainingSeconds = 150, message = "Additional verification required. OTP sent to your email.",
+            autoPhase = phase, autoStatus = if (phase == OtpAutoPhase.Failed) "Could not connect to Gmail." else null)
+    }
+
     /** Called once at startup: opens the prompt whenever the session asks for an OTP. */
     fun attach() {
         App.scope.launch { App.session.onOtpRequired.collect { requestOtp() } }
         App.logoutHooks.add { dismiss() }
+        // A code asked for by one account must not stay open over another.
+        App.switchHooks.add { dismiss() }
     }
 
     fun requestOtp() {

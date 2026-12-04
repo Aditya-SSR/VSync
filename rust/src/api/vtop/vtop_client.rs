@@ -18,3 +18,19 @@ pub struct VtopClient {
     pub(crate) password: String,
     pub(crate) captcha_data: Option<String>,
 }
+
+impl VtopClient {
+    /// A second handle on the SAME signed-in session (shared HTTP pool and cookie jar,
+    /// copy of the CSRF token), so independent page loads can run at the same time.
+    pub(crate) fn fork(&self) -> VtopClient {
+        VtopClient {
+            client: self.client.clone(),
+            config: self.config.clone(),
+            session: self.session.clone(),
+            current_page: self.current_page.clone(),
+            username: self.username.clone(),
+            password: self.password.clone(),
+            captcha_data: self.captcha_data.clone(),
+        }
+    }
+}

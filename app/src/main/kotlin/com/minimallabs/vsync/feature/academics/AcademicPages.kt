@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,22 +22,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.EventBusy
-import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.outlined.Fingerprint
-import androidx.compose.material.icons.outlined.FlightTakeoff
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.RocketLaunch
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -109,9 +110,16 @@ import com.minimallabs.vsync.ui.ListRow
 import com.minimallabs.vsync.ui.Detail
 import com.minimallabs.vsync.ui.CardShape
 import com.minimallabs.vsync.ui.LocalTones
-import com.minimallabs.vsync.ui.glass
+import com.minimallabs.vsync.ui.BlobCycle
+import androidx.compose.animation.togetherWith
+import com.minimallabs.vsync.ui.swipeBetween
+import com.minimallabs.vsync.ui.ShapeTile
+import com.minimallabs.vsync.ui.softClickable
+import com.minimallabs.vsync.ui.staggerIn
 import com.minimallabs.vsync.ui.ChipRow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.ui.graphics.graphicsLayer
 import com.minimallabs.vsync.ui.rememberLoader
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
@@ -121,31 +129,61 @@ import java.util.Locale
 
 // ------------------------------------------------------------------ hub
 
-private class Tile(val icon: ImageVector, val title: String, val open: @Composable () -> Unit)
+private class Tile(val icon: ImageVector, val title: String, val hint: String? = null, val open: @Composable () -> Unit)
 
+/**
+ * The hub as a bento grid: the first [featured] tiles are wide cards (with a live hint), the rest
+ * are square tiles with a different Pixel blob each. The grid is the only layout.
+ */
 @Composable
-private fun TileGrid(tiles: List<Tile>, list: Boolean) {
+private fun TileGrid(tiles: List<Tile>, featured: Int = 0) {
     val nav = LocalNav.current
-    if (list) {
-        Group { for (t in tiles) row { ListRow(t.title, icon = t.icon, onClick = { nav.push(t.open) }) } }
-        return
-    }
-    // Two per row, like small home-screen widgets.
-    for (pair in tiles.chunked(2)) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (t in pair) {
-                Column(
-                    Modifier.weight(1f).height(142.dp).glass(CardShape).clip(CardShape)
-                        .clickable { nav.push(t.open) }.padding(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(t.icon, null, Modifier.size(32.dp), tint = LocalTones.current.heading)
-                    Spacer(Modifier.height(14.dp))
-                    Text(t.title, style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val scheme = MaterialTheme.colorScheme
+    val wideTones = listOf(scheme.primaryContainer to scheme.onPrimaryContainer, scheme.tertiaryContainer to scheme.onTertiaryContainer)
+    var n = 0
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        tiles.take(featured).forEachIndexed { i, t ->
+            val (bg, fg) = wideTones[i % wideTones.size]
+            Row(
+                Modifier.fillMaxWidth().staggerIn(n++, "ac").softClickable { nav.push(t.open) }
+                    .clip(CardShape).background(bg).padding(horizontal = 22.dp, vertical = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, style = MaterialTheme.typography.headlineSmall, color = fg)
+                    if (t.hint != null) Text(t.hint, style = MaterialTheme.typography.bodyMedium, color = fg.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(12.dp))
+                ShapeTile(BlobCycle[i % BlobCycle.size], size = 64.dp, container = fg.copy(alpha = 0.14f)) {
+                    Icon(t.icon, null, Modifier.size(28.dp), tint = fg)
                 }
             }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
+        // Two per row, like small home-screen widgets.
+        val squares = tiles.drop(featured)
+        val smallTones = listOf(
+            scheme.secondaryContainer to scheme.onSecondaryContainer,
+            scheme.tertiaryContainer to scheme.onTertiaryContainer,
+            scheme.primaryContainer to scheme.onPrimaryContainer,
+        )
+        for ((r, pair) in squares.chunked(2).withIndex()) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for ((c, t) in pair.withIndex()) {
+                    val k = r * 2 + c
+                    val (bubble, onBubble) = smallTones[k % smallTones.size]
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 138.dp).staggerIn(n++, "ac").softClickable { nav.push(t.open) }
+                            .clip(CardShape).background(scheme.surfaceContainer).padding(18.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        ShapeTile(BlobCycle[(k + featured) % BlobCycle.size], size = 52.dp, container = bubble) {
+                            Icon(t.icon, null, Modifier.size(25.dp), tint = onBubble)
+                        }
+                        Text(t.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -153,9 +191,13 @@ private fun TileGrid(tiles: List<Tile>, list: Boolean) {
 @Composable
 fun AcademicsTab() {
     val p = App.prefs
+    // Live hints for the two wide cards.
+    val lowest = App.user?.attendance.orEmpty().map { AttendanceStanding.of(it) }.filter { it.total > 0 }
+        .minOfOrNull { vtopPercent(it.attended, it.total) }
+    val courses = App.user?.marks.orEmpty().map { it.courseTitle }.distinct().size
     val tiles = buildList {
-        add(Tile(Lucide.ClipboardCheck, "Attendance") { AttendancePage() })
-        add(Tile(Lucide.ListChecks, "Marks") { MarksPage() })
+        add(Tile(Lucide.ClipboardCheck, "Attendance", lowest?.let { "Lowest $it%" + if (it < 75) " · needs attention" else " · all safe" }) { AttendancePage() })
+        add(Tile(Lucide.ListChecks, "Marks", if (courses > 0) "$courses ${if (courses == 1) "course" else "courses"}" else null) { MarksPage() })
         add(Tile(Lucide.CalendarClock, "Exam Schedule") { ExamSchedulePage() })
         add(Tile(Lucide.BookText, "Course Page") { CoursePage() })
         if (!p.hideAcademicCalendar) add(Tile(Lucide.CalendarRange, "Calendar") { CalendarPage() })
@@ -168,7 +210,7 @@ fun AcademicsTab() {
         add(Tile(Lucide.Ellipsis, "More") { MorePage() })
     }
     TabScreen("Academics") {
-        TileGrid(tiles, p.academicsListView)
+        TileGrid(tiles, featured = 2)
     }
 }
 
@@ -182,14 +224,13 @@ fun MorePage() {
                 Tile(Lucide.Wallet, "Payments") { PaymentsPage() },
                 Tile(Lucide.Rocket, "Capstone") { CapstonePage() },
             ),
-            App.prefs.academicsListView,
         )
     }
 }
 
 @Composable
 private fun RefreshAction(loading: Boolean, onRefresh: () -> Unit) {
-    if (loading) BarSpinner() else BarButton(Icons.Rounded.Refresh, "Refresh", onRefresh)
+    if (loading) BarSpinner() else BarButton(Icons.Rounded.Refresh, "Refresh") { com.minimallabs.vsync.core.Connectivity.nudge(); onRefresh() }
 }
 
 // ------------------------------------------------------------------ marks
@@ -210,52 +251,223 @@ object MarksRepo {
     }
 }
 
+/** What a course has earned so far, in weightage points. */
+private class MarkStats(val got: Double, val max: Double, val posted: Int, val total: Int) {
+    val fraction: Float get() = if (max > 0) (got / max).toFloat().coerceIn(0f, 1f) else 0f
+    val percent: Int get() = Math.round(fraction * 100)
+}
+
+private fun statsOf(m: Mark): MarkStats = MarkStats(
+    got = m.details.sumOf { it.weightageMark.trim().toDoubleOrNull() ?: 0.0 },
+    max = m.details.sumOf { it.weightage.trim().toDoubleOrNull() ?: 0.0 },
+    posted = m.details.count { it.scoredMark.trim().toDoubleOrNull() != null },
+    total = m.details.size,
+)
+
+/** A thin rounded bar that fills in from zero the first time it is shown. */
 @Composable
-fun MarksPage() {
-    val loader = rememberLoader<List<Mark>>()
-    val marks = App.user?.marks ?: emptyList()
-    val types = remember(marks) { marks.map { it.courseType.trim() }.filter { it.isNotEmpty() }.distinct() }
-    var filter by rememberSaveable { mutableStateOf<String?>(null) }
-    Page("Marks", actions = { RefreshAction(loader.loading) { loader.run { MarksRepo.refresh() } } }) {
-        Muted("Last synced ${timeAgo(App.prefs.marksLastSync ?: App.prefs.lastSync)}")
-        loader.error?.let { ErrorLine(it) }
-        if (types.size > 1) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (t in listOf<String?>(null) + types) {
-                    val on = filter == t
-                    Pill(
-                        t ?: "All",
-                        color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        container = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.clickable { filter = t },
+private fun FillBar(fraction: Float, color: androidx.compose.ui.graphics.Color, track: androidx.compose.ui.graphics.Color) {
+    var go by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { go = true }
+    val f by androidx.compose.animation.core.animateFloatAsState(
+        if (go) fraction.coerceIn(0f, 1f) else 0f, androidx.compose.animation.core.spring(0.85f, 90f), label = "markBar",
+    )
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(track)) {
+        Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(androidx.compose.foundation.shape.CircleShape).background(color))
+    }
+}
+
+/** The points earned over the points possible, rounded to whole numbers ("42/60"), in a ring that fills in once. */
+@Composable
+private fun ScoreRing(got: Double, max: Double, color: androidx.compose.ui.graphics.Color, size: androidx.compose.ui.unit.Dp = 92.dp, animate: Boolean = true) {
+    var go by remember { mutableStateOf(!animate) }
+    LaunchedEffect(Unit) { go = true }
+    val frac = if (max > 0) (got / max).toFloat().coerceIn(0f, 1f) else 0f
+    val p by androidx.compose.animation.core.animateFloatAsState(if (go) 1f else 0f, androidx.compose.animation.core.spring(0.9f, 60f), label = "score")
+    val track = com.minimallabs.vsync.ui.LocalTones.current.fill
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val w = 7.dp.toPx()
+            val s = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val inset = w / 2
+            val arc = androidx.compose.ui.geometry.Size(this.size.width - w, this.size.height - w)
+            drawArc(track, 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), arc, style = s)
+            if (frac * p > 0.004f) drawArc(color, -90f, 360f * frac * p, false, androidx.compose.ui.geometry.Offset(inset, inset), arc, style = s)
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            com.minimallabs.vsync.ui.CountText(Math.round(got).toInt(), MaterialTheme.typography.titleMedium, animate = animate)
+            Text("/${Math.round(max)}", style = MaterialTheme.typography.labelSmall, color = com.minimallabs.vsync.ui.LocalTones.current.secondaryLabel, modifier = Modifier.padding(bottom = 1.dp))
+        }
+    }
+}
+
+/** A small tonal number tile (Courses / Average) for the top of the page. */
+@Composable
+private fun MarkTile(label: String, value: Int, suffix: String, container: androidx.compose.ui.graphics.Color, on: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Column(modifier.clip(CardShape).background(container).padding(horizontal = 18.dp, vertical = 16.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = on.copy(alpha = 0.75f))
+        com.minimallabs.vsync.ui.CountText(value, MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, lineHeight = 38.sp), color = on, suffix = suffix)
+    }
+}
+
+/** One mark component with its exact numbers: scored, what it counts for, and what it cost. */
+@Composable
+private fun MarkRow(d: com.minimallabs.vsync.data.MarkDetail, on: androidx.compose.ui.graphics.Color, accent: androidx.compose.ui.graphics.Color) {
+    val score = d.scoredMark.trim().toDoubleOrNull()
+    val max = d.maxMark.trim().toDoubleOrNull()
+    val w = d.weightage.trim().toDoubleOrNull()
+    val wm = d.weightageMark.trim().toDoubleOrNull()
+    val lost = if (score != null && max != null && max > 0 && w != null) (max - score) * w / max else null
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(d.markTitle.ifBlank { "Component" }, style = MaterialTheme.typography.titleSmall, color = on, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            if (score != null && max != null) Text("${trimNumber(score)} / ${trimNumber(max)}", style = MaterialTheme.typography.titleSmall, color = on)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (score != null && max != null && max > 0) {
+            FillBar((score / max).toFloat(), accent, on.copy(alpha = 0.14f))
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Counts ${trimNumber(wm ?: 0.0)} of ${trimNumber(w ?: 0.0)}",
+                    style = MaterialTheme.typography.labelMedium, color = on.copy(alpha = 0.8f), modifier = Modifier.weight(1f),
+                )
+                if (lost != null && lost > 0.004) Text(
+                    "−${trimNumber(Math.round(lost * 100) / 100.0)} lost", style = MaterialTheme.typography.labelMedium,
+                    color = com.minimallabs.vsync.ui.LocalStatus.current.danger,
+                )
+            }
+            if (d.remark.isNotBlank() && d.remark != "-") Text(d.remark, style = MaterialTheme.typography.labelMedium, color = on.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text("Not posted yet", style = MaterialTheme.typography.labelMedium, color = on.copy(alpha = 0.55f))
+        }
+    }
+}
+
+/** A gained or lost figure with one decimal, as a tonal tile. */
+@Composable
+private fun WeightTile(label: String, value: Double, color: androidx.compose.ui.graphics.Color, container: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Column(modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(container).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = color.copy(alpha = 0.85f))
+        Text("%.1f".format(value), style = MaterialTheme.typography.headlineSmall, color = color)
+    }
+}
+
+@Composable
+private fun MarkCard(m: Mark, index: Int, @Suppress("UNUSED_PARAMETER") firstOverall: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val tones = listOf(
+        Triple(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary),
+        Triple(scheme.surfaceContainerHigh, scheme.onSurface, scheme.primary),
+        Triple(scheme.tertiaryContainer, scheme.onTertiaryContainer, scheme.tertiary),
+    )
+    val (container, on, accent) = tones[index % tones.size]
+    val st = remember(m) { statsOf(m) }
+    val lostTotal = remember(m) {
+        m.details.sumOf { d ->
+            val s = d.scoredMark.trim().toDoubleOrNull(); val mx = d.maxMark.trim().toDoubleOrNull(); val w = d.weightage.trim().toDoubleOrNull()
+            if (s != null && mx != null && mx > 0 && w != null) (mx - s) * w / mx else 0.0
+        }
+    }
+    var open by rememberSaveable(m.courseCode, m.courseType) { mutableStateOf(false) } // nothing is open until asked
+    Column(
+        Modifier.fillMaxWidth().softClickable { open = !open }.clip(CardShape)
+            .background(container).padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(m.courseTitle.ifBlank { m.courseCode }, style = MaterialTheme.typography.titleMedium, color = on, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    listOf(m.courseCode, m.faculty).filter { it.isNotBlank() }.joinToString("  ·  "),
+                    style = MaterialTheme.typography.bodyMedium, color = on.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pill(kindOf(m).label.uppercase(), color = on)
+                    if (m.slot.isNotBlank()) Pill(m.slot.trim(), color = on)
+                    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, androidx.compose.animation.core.spring(0.8f, 500f), label = "chev")
+                    Icon(
+                        androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, if (open) "Collapse" else "Expand",
+                        Modifier.size(22.dp).graphicsLayer { rotationZ = turn }, tint = on.copy(alpha = 0.7f),
                     )
                 }
             }
+            Spacer(Modifier.width(12.dp))
+            if (st.max > 0) ScoreRing(st.got, st.max, accent, animate = index < 4)
         }
-        val shown = marks.filter { filter == null || it.courseType.trim() == filter }
-        if (shown.isEmpty()) EmptyState("No marks found", "Marks appear here once your faculty post them.")
-        for (m in shown) {
-            AppCard {
-                Text(m.courseTitle, style = MaterialTheme.typography.titleSmall)
-                Muted("${m.courseCode} · ${m.courseType} · ${m.faculty}")
-                val total = m.details.sumOf { it.weightageMark.toDoubleOrNull() ?: 0.0 }
-                val max = m.details.sumOf { it.weightage.toDoubleOrNull() ?: 0.0 }
-                Spacer(Modifier.height(8.dp))
-                for (d in m.details) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(d.markTitle, style = MaterialTheme.typography.bodyMedium)
-                            Muted("${d.scoredMark} / ${d.maxMark}" + if (d.remark.isNotBlank() && d.remark != "-") " · ${d.remark}" else "")
-                        }
-                        Text("${d.weightageMark} / ${d.weightage}", style = MaterialTheme.typography.bodyMedium)
-                    }
+        androidx.compose.animation.AnimatedVisibility(open && m.details.isNotEmpty()) {
+            Column(Modifier.padding(top = 14.dp)) {
+                // What was gained and what was lost, to one decimal (as the Flutter detail sheet does).
+                val status = com.minimallabs.vsync.ui.LocalStatus.current
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    WeightTile("Gained", st.got, status.success, status.successContainer, Modifier.weight(1f))
+                    WeightTile("Lost", lostTotal, status.danger, status.dangerContainer, Modifier.weight(1f))
                 }
-                if (m.details.isNotEmpty()) {
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                    KeyValue("Total (weightage)", "${trimNumber(total)} / ${trimNumber(max)}")
+                Spacer(Modifier.height(6.dp))
+                for (d in m.details) MarkRow(d, on, accent)
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Exact total", style = MaterialTheme.typography.titleSmall, color = on, modifier = Modifier.weight(1f))
+                    Text("${"%.2f".format(st.got)} / ${trimNumber(st.max)}", style = MaterialTheme.typography.titleMedium, color = on)
                 }
             }
         }
+    }
+}
+
+@Composable
+fun MarksPage() {
+    val loader = rememberLoader<List<Mark>>()
+    val ticks = com.minimallabs.vsync.ui.rememberTicks()
+    val marks = App.user?.marks ?: emptyList()
+    // Only three kinds, whatever VTOP calls them: Theory (incl. embedded / theory only), Lab, Project.
+    val kinds = remember(marks) { MarkKind.entries.filter { k -> marks.any { kindOf(it) == k } } }
+    var picked by rememberSaveable { mutableStateOf(MarkKind.Theory.name) }
+    val kind = kinds.firstOrNull { it.name == picked } ?: kinds.firstOrNull()
+    val at = kinds.indexOf(kind).coerceAtLeast(0)
+    // The entrance stagger runs once. Changing the kind later just swaps cards, so text never animates mid-switch.
+    var intro by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); intro = false }
+    Page(
+        "Marks", subtitle = "Synced ${timeAgo(App.prefs.marksLastSync ?: App.prefs.lastSync)}",
+        onRefresh = { loader.run { MarksRepo.refresh() } }, refreshing = loader.loading,
+    ) {
+        loader.error?.let { ErrorLine(it) }
+        // Theory | Lab | Project spread across the full width; swipe the list to move between them too.
+        if (kinds.size > 1) Segmented(kinds.map { it.label }, at) { i -> ticks.select(); picked = kinds[i].name }
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 600.dp).swipeBetween(
+                onPrev = { if (at > 0) { ticks.select(); picked = kinds[at - 1].name } },
+                onNext = { if (at in 0 until kinds.lastIndex) { ticks.select(); picked = kinds[at + 1].name } },
+            ),
+        ) {
+            androidx.compose.runtime.key(kind) {
+                val k = kind
+                val shown = marks.filter { k == null || kindOf(it) == k }
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (shown.isEmpty()) EmptyState("No marks found", "Marks appear here once your faculty post them.")
+                    shown.forEachIndexed { i, m ->
+                        Box(if (intro) Modifier.staggerIn(i, "marks-${m.courseCode}-${m.courseType}") else Modifier) {
+                            MarkCard(m, marks.indexOf(m).coerceAtLeast(0), firstOverall = false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The three kinds of course the Marks page groups by. */
+enum class MarkKind(val label: String) { Theory("Theory"), Lab("Lab"), Project("Project") }
+
+fun kindOf(m: Mark): MarkKind {
+    val t = m.courseType.lowercase()
+    return when {
+        "project" in t || "capstone" in t -> MarkKind.Project
+        "lab" in t -> MarkKind.Lab
+        else -> MarkKind.Theory
     }
 }
 
@@ -284,97 +496,6 @@ object ExamRepo {
         App.user?.let { App.updateUser(it.copy(examSchedule = fresh)) }
         App.updatePrefs { it.copy(examScheduleLastSync = System.currentTimeMillis()) }
         return fresh
-    }
-}
-
-@Composable
-fun ExamSchedulePage() {
-    val loader = rememberLoader<List<ExamSchedule>>()
-    val schedule = App.user?.examSchedule ?: emptyList()
-    val labels = listOf("CAT1", "CAT2", "FAT")
-    val today = LocalDate.now()
-    // Open on the exam type holding the earliest upcoming exam.
-    val initial = remember(schedule) {
-        var best: Pair<LocalDate, String>? = null
-        for (block in schedule) for (s in block.subjects) {
-            val d = parseExamDate(s.examDate) ?: continue
-            if (d.isBefore(today)) continue
-            if (best == null || d.isBefore(best.first)) best = d to block.examType
-        }
-        labels.indexOf(best?.second?.uppercase()?.trim()).coerceAtLeast(0)
-    }
-    var tab by rememberSaveable(initial) { mutableIntStateOf(initial) }
-    Page("Exam Schedule", actions = { RefreshAction(loader.loading) { loader.run { ExamRepo.refresh() } } }) {
-        Muted("Last synced ${timeAgo(App.prefs.examScheduleLastSync ?: App.prefs.lastSync)}")
-        loader.error?.let { ErrorLine(it) }
-        Segmented(labels, tab) { tab = it }
-        val subjects = schedule.firstOrNull { it.examType.uppercase().trim() == labels[tab] }?.subjects ?: emptyList()
-        if (subjects.isEmpty()) EmptyState("No ${labels[tab]} exams listed", "VTOP has not published this schedule yet.")
-        for (s in subjects.sortedBy { parseExamDate(it.examDate) ?: LocalDate.MAX }) ExamCard(s, today)
-    }
-}
-
-@Composable
-private fun ExamCard(s: ExamSubject, today: LocalDate) {
-    val date = parseExamDate(s.examDate)
-    val status = LocalStatus.current
-    val (label, color) = when {
-        date == null -> "Scheduled" to status.neutral
-        date == today -> "Today" to status.warning
-        date.isAfter(today) -> "Upcoming" to status.neutral
-        else -> "Completed" to status.success
-    }
-    AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(s.courseName, style = MaterialTheme.typography.titleSmall)
-                Muted("${s.courseCode} · ${s.courseType} · ${s.slot}")
-            }
-            Pill(label, color = color)
-        }
-        Spacer(Modifier.height(8.dp))
-        KeyValue("Date", "${s.examDate} ${s.examSession}".trim())
-        KeyValue("Time", s.examTime)
-        KeyValue("Reporting", s.reportingTime)
-        KeyValue("Venue", s.venue)
-        KeyValue("Seat", listOf(s.seatLocation, s.seatNumber).filter { it.isNotBlank() }.joinToString(" · "))
-    }
-}
-
-// ------------------------------------------------------------------ grades
-
-@Composable
-fun GradesPage() {
-    val nav = LocalNav.current
-    val gh = App.user?.profile?.gradeHistory
-    Page("Grades") {
-        if (gh == null) { EmptyState("No grade history"); return@Page }
-        AppCard {
-            Muted("CGPA")
-            Text(gh.cgpa.ifBlank { "-" }, style = MaterialTheme.typography.displaySmall)
-            KeyValue("Credits registered", gh.creditsRegistered)
-            KeyValue("Credits earned", gh.creditsEarned)
-        }
-        AppCard(onClick = { nav.push { GpaPlannerPage() } }) {
-            Text("GPA Planner", style = MaterialTheme.typography.titleSmall)
-            Muted("Set a target CGPA and see the grades you need")
-        }
-        SectionTitle("Course history")
-        if (gh.courses.isEmpty()) Muted("No graded courses yet.")
-        for ((month, courses) in gh.courses.groupBy { it.examMonth }) {
-            Muted(month.ifBlank { "Other" })
-            AppCard {
-                for (c in courses) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(c.courseTitle, style = MaterialTheme.typography.bodyMedium)
-                            Muted("${c.courseCode} · ${c.courseType} · ${c.credits} credits")
-                        }
-                        Text(c.grade, style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-            }
-        }
     }
 }
 

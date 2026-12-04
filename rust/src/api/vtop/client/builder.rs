@@ -138,8 +138,8 @@ impl VtopClient {
                 .pool_idle_timeout(POOL_IDLE_TIMEOUT)
                 .tcp_keepalive(TCP_KEEPALIVE)
                 .tcp_nodelay(true)
-                .connect_timeout(CONNECT_TIMEOUT)
-                .timeout(REQUEST_TIMEOUT)
+                .connect_timeout(crate::api::tuning::connect_timeout())
+                .timeout(crate::api::tuning::request_timeout())
                 .build()
                 .unwrap();
             Self {
@@ -248,8 +248,8 @@ impl VtopClient {
             .tcp_nodelay(true)
             // Bound a hung request. Without these the defaults apply and a
             // stalled connection can leave a feature spinning indefinitely.
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
+            .connect_timeout(crate::api::tuning::connect_timeout())
+            .timeout(crate::api::tuning::request_timeout())
             .build()
             .unwrap()
     }
@@ -259,5 +259,3 @@ impl VtopClient {
 const POOL_MAX_IDLE_PER_HOST: usize = 32;
 const POOL_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
 const TCP_KEEPALIVE: std::time::Duration = std::time::Duration::from_secs(60);
-const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
-const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);

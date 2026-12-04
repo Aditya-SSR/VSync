@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use jni::objects::{JByteArray, JClass, JString};
 use jni::sys::{jbyteArray, jlong};
 use jni::JNIEnv;
+use lib_vtop::api::tuning;
 use lib_vtop::api::vtop::vtop_client::{VtopClient, VtopError};
 use lib_vtop::api::vtop_get_client as api;
 use serde_json::json;
@@ -78,7 +79,8 @@ async fn dispatch(
         "login_otp" => unit(api::handle_login_otp(c, s(0)).await),
         "login_otp_resend" => unit(api::handle_login_otp_resend(c).await),
         "semesters" => to_json(api::fetch_semesters(c).await),
-        "all_data" => text(api::fetch_all_data(c, s(0)).await),
+        // Second argument "1" = leave out the grade history (data-saving refresh).
+        "all_data" => text(api::fetch_all_data(c, s(0), s(1) == "1").await),
         "attendance" => text(api::fetch_attendance(c, s(0)).await),
         "attendance_with_capstone" => text(api::fetch_attendance_with_capstone(c, s(0)).await),
         "academic_calendar" => text(api::fetch_academic_calendar(c, s(0), s(1)).await),
@@ -205,7 +207,7 @@ pub extern "system" fn Java_com_minimallabs_vsync_bridge_Native_newClient<'l>(
             let handle = NEXT_HANDLE.fetch_add(1, Ordering::SeqCst);
             clients()
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|e| e.into_inner())
                 .insert(handle, Arc::new(tokio::sync::Mutex::new(client)));
             handle
         }
@@ -219,9 +221,10 @@ pub extern "system" fn Java_com_minimallabs_vsync_bridge_Native_freeClient<'l>(
     _class: JClass<'l>,
     handle: jlong,
 ) {
-    if let Ok(mut map) = clients().lock() {
-        map.remove(&handle);
-    }
+    clients()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&handle);
 }
 
 #[no_mangle]
@@ -245,7 +248,11 @@ pub extern "system" fn Java_com_minimallabs_vsync_bridge_Native_call<'l>(
     };
     let args: Vec<String> = serde_json::from_str(&args_json).unwrap_or_default();
 
-    let client = clients().lock().ok().and_then(|m| m.get(&handle).cloned());
+    let client = clients()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&handle)
+        .cloned();
 
     let reply = match client {
         None => error_reply(
@@ -255,12 +262,20 @@ pub extern "system" fn Java_com_minimallabs_vsync_bridge_Native_call<'l>(
             "Bridge: unknown client handle",
         ),
         Some(client) => {
+            let started = std::time::Instant::now();
             let run = catch_unwind(AssertUnwindSafe(|| {
                 runtime().block_on(async {
                     let mut guard = client.lock().await;
                     dispatch(&mut guard, &method, &args, payload).await
                 })
             }));
+            // Only the method NAME is recorded, never its arguments.
+            match &run {
+                Ok(Ok(Out::Text(t))) => tuning::record_call(&method, started.elapsed(), t.len(), None),
+                Ok(Ok(Out::Bytes(b))) => tuning::record_call(&method, started.elapsed(), b.len(), None),
+                Ok(Err(e)) => tuning::record_call(&method, started.elapsed(), 0, Some(&e.error_type())),
+                Err(_) => tuning::record_call(&method, started.elapsed(), 0, Some("Panic")),
+            }
             match run {
                 Ok(result) => encode(result),
                 Err(_) => error_reply(
@@ -277,4 +292,52 @@ pub extern "system" fn Java_com_minimallabs_vsync_bridge_Native_call<'l>(
         Ok(arr) => arr.into_raw(),
         Err(_) => std::ptr::null_mut(),
     }
+}
+
+fn jstr<'l>(env: &mut JNIEnv<'l>, s: &JString<'l>) -> String {
+    env.get_string(s).map(|v| v.into()).unwrap_or_default()
+}
+
+fn jreturn<'l>(env: &mut JNIEnv<'l>, text: &str) -> jni::sys::jstring {
+    env.new_string(text)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+/// Applies the app's technical settings (JSON). Returns "" on success, else a short reason.
+#[no_mangle]
+pub extern "system" fn Java_com_minimallabs_vsync_bridge_Native_configure<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    settings_json: JString<'l>,
+) -> jni::sys::jstring {
+    let json = jstr(&mut env, &settings_json);
+    let out = catch_unwind(|| tuning::configure(&json).err().unwrap_or_default())
+        .unwrap_or_else(|_| "panic".to_string());
+    jreturn(&mut env, &out)
+}
+
+/// Settings in force, counters and the most recent calls, as JSON.
+#[no_mangle]
+pub extern "system" fn Java_com_minimallabs_vsync_bridge_Native_diagnostics<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+) -> jni::sys::jstring {
+    let out = catch_unwind(tuning::diagnostics_json).unwrap_or_else(|_| "{}".to_string());
+    jreturn(&mut env, &out)
+}
+
+/// Times a credential-free request to VTOP's public sign-in page, as JSON.
+#[no_mangle]
+pub extern "system" fn Java_com_minimallabs_vsync_bridge_Native_connectionCheck<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    user_agent: JString<'l>,
+) -> jni::sys::jstring {
+    let ua = jstr(&mut env, &user_agent);
+    let out = catch_unwind(AssertUnwindSafe(|| {
+        runtime().block_on(async { api::connection_check(ua).await })
+    }))
+    .unwrap_or_else(|_| r#"{"ok":false,"error":"The check crashed"}"#.to_string());
+    jreturn(&mut env, &out)
 }

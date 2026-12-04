@@ -17,32 +17,45 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.AutoAwesomeMosaic
-import androidx.compose.material.icons.outlined.BlurOn
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.foundation.layout.fillMaxSize
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.produceState
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
-import androidx.compose.material.icons.outlined.FlightTakeoff
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.MarkEmailRead
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PanTool
-import androidx.compose.material.icons.outlined.PrivacyTip
-import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MarkEmailRead
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PanTool
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +81,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.minimallabs.vsync.BuildConfig
+import com.minimallabs.vsync.ui.CardShape
+import com.minimallabs.vsync.ui.Pill
+import com.minimallabs.vsync.R
 import com.minimallabs.vsync.core.App
 import com.minimallabs.vsync.core.AppIcons
 import com.minimallabs.vsync.core.DemoMode
@@ -87,6 +103,7 @@ import com.minimallabs.vsync.feature.auth.SemesterYearList
 import com.minimallabs.vsync.feature.calendar.CalendarRepo
 import com.minimallabs.vsync.feature.dock.DockSettings
 import com.minimallabs.vsync.feature.dock.DockShortcuts
+import com.minimallabs.vsync.feature.dock.QuickTaps
 import com.minimallabs.vsync.feature.outing.ConfirmDialog
 import com.minimallabs.vsync.feature.widget.ClassWidget
 import com.minimallabs.vsync.ui.AccentThemes
@@ -102,16 +119,42 @@ import com.minimallabs.vsync.ui.LocalTones
 import com.minimallabs.vsync.ui.Logo
 import com.minimallabs.vsync.ui.Page
 import com.minimallabs.vsync.ui.PrimaryButton
-import com.minimallabs.vsync.ui.Segmented
+import com.minimallabs.vsync.ui.AcademicSwitches
+import com.minimallabs.vsync.ui.Blob
+import com.minimallabs.vsync.ui.BreathingBlob
+import com.minimallabs.vsync.ui.FeatureGroup
+import com.minimallabs.vsync.ui.HomeSwitches
+import com.minimallabs.vsync.ui.PalettePicker
+import com.minimallabs.vsync.ui.ShapeTile
+import com.minimallabs.vsync.ui.ThemeModeControl
+import com.minimallabs.vsync.ui.softClickable
+import com.minimallabs.vsync.ui.staggerIn
 import com.minimallabs.vsync.ui.TabScreen
 import com.minimallabs.vsync.ui.glassSupported
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 const val WEBSITE_URL = "https://v-sync-minimallabs.vercel.app"
+
+private fun greetingFor(hour: Int) = when {
+    hour < 5 -> "Up late"
+    hour < 12 -> "Good morning"
+    hour < 17 -> "Good afternoon"
+    hour < 21 -> "Good evening"
+    else -> "Good night"
+}
+
+/** The time of day as a shape: sunny by day, a cookie at dusk, a clover at night. */
+private fun blobsFor(hour: Int) = when {
+    hour in 6..16 -> Blob.Sunny to Blob.VerySunny
+    hour in 17..20 -> Blob.Cookie to Blob.Flower
+    else -> Blob.Clover to Blob.Cookie6
+}
 
 fun openUrl(context: android.content.Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -127,10 +170,15 @@ object SyncAll {
         val c = App.credentials ?: return "Your saved login could not be read. Please log out and log in again."
         running = true
         return try {
-            val fresh = AuthRepo.fetchAll(c.registrationNumber, c.password, c.semSubId, maxRetries = 3)
+            val saver = App.prefs.lowData
+            var fresh = AuthRepo.fetchAll(c.registrationNumber, c.password, c.semSubId, maxRetries = 3, skipGrades = saver)
+            // A data-saving refresh did not load grade history: keep the copy already saved.
+            val kept = App.user?.profile?.gradeHistory
+            if (saver && kept != null) fresh = fresh.copy(profile = fresh.profile.copy(gradeHistory = kept))
             App.updateUser(fresh)
             App.updatePrefs { it.copy(lastSync = System.currentTimeMillis()) }
-            runCatching { CalendarRepo.refresh() }
+            // The calendar is one request per month: low-data mode leaves it until it is opened.
+            if (!saver) runCatching { CalendarRepo.refresh() }
             ClassWidget.refresh(App.context)
             null
         } catch (e: Throwable) {
@@ -150,26 +198,81 @@ fun AccountTab() {
     val profile = App.user?.profile
     var confirmLogout by remember { mutableStateOf(false) }
     var pickSemester by remember { mutableStateOf(false) }
+    var showProfiles by remember { mutableStateOf(false) }
 
     Page("", back = false) {
-        // The Flutter header: the name, big, in the heading colour; the semester as a link under it.
-        val name = profile?.studentName?.ifBlank { null } ?: App.credentials?.registrationNumber ?: "Student"
-        Text(name, style = MaterialTheme.typography.displaySmall.copy(fontSize = 38.sp, lineHeight = 44.sp),
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { nav.push { ProfilePage() } })
-        Row(
-            Modifier.offset(y = (-4).dp).clip(RoundedCornerShape(8.dp)).clickable { pickSemester = true }.padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(Semesters.selected()?.name ?: App.credentials?.semSubId ?: "Select semester", style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
-                color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(8.dp))
-            Icon(Lucide.Pencil, "Change semester", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        // Pixel Settings style: a big cookie avatar with initials, the name, then segmented lists.
+        val raw = profile?.studentName?.ifBlank { null } ?: App.credentials?.registrationNumber ?: "Student"
+        val name = raw.trim().split(' ').filter { it.isNotBlank() }.joinToString(" ") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }
+        val initials = raw.trim().split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
+        // The greeting lives here, and only here.
+        val hour = LocalTime.now().hour
+        val (from, to) = blobsFor(hour)
+        Row(Modifier.fillMaxWidth().staggerIn(0, "acct"), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Detail(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)))
+                Spacer(Modifier.height(2.dp))
+                // Just the greeting: VTOP lists the surname first, so the name is not guessed at; it is right below.
+                Text(greetingFor(hour), style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp, lineHeight = 36.sp))
+            }
+            Spacer(Modifier.width(12.dp))
+            BreathingBlob(from, to, size = 64.dp, container = MaterialTheme.colorScheme.tertiaryContainer, millis = 5200) {
+                Icon(
+                    when (hour) { in 6..16 -> Icons.Rounded.WbSunny; in 17..20 -> Icons.Rounded.WbTwilight; else -> Icons.Rounded.NightsStay },
+                    null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Group {
+        Spacer(Modifier.height(4.dp))
+        // The profile as one card: avatar, name, username and the semester.
+        val scheme = MaterialTheme.colorScheme
+        Box(
+            Modifier.fillMaxWidth().staggerIn(1, "acct")
+                .clip(CardShape).background(scheme.primaryContainer),
+        ) {
+            BreathingBlob(
+                Blob.Cookie12, Blob.Sunny, Modifier.align(Alignment.TopEnd).offset(x = 60.dp, y = (-56).dp),
+                size = 200.dp, container = scheme.onPrimaryContainer.copy(alpha = 0.07f), millis = 7000,
+            )
+            Column(Modifier.fillMaxWidth().padding(22.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val photo = rememberProfilePhoto(profile?.photo.orEmpty())
+                    ShapeTile(Blob.Cookie12, size = 76.dp, container = scheme.primary) {
+                        if (photo != null) Image(photo, "Your photo", Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        else Text(initials, style = MaterialTheme.typography.headlineMedium, color = scheme.onPrimary)
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(name, style = MaterialTheme.typography.headlineSmall, color = scheme.onPrimaryContainer, maxLines = 2)
+                        App.credentials?.registrationNumber?.let {
+                            Text(it, style = MaterialTheme.typography.bodyLarge, color = scheme.onPrimaryContainer.copy(alpha = 0.75f))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                // The semester: tap to change it.
+                Row(
+                    Modifier.clip(CircleShape).background(scheme.onPrimaryContainer.copy(alpha = 0.12f))
+                        .clickable { pickSemester = true }.padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Lucide.CalendarDays, null, Modifier.size(18.dp), tint = scheme.onPrimaryContainer)
+                    Spacer(Modifier.width(8.dp))
+                    Text(Semesters.selected()?.name ?: App.credentials?.semSubId ?: "Select semester", style = MaterialTheme.typography.labelLarge, color = scheme.onPrimaryContainer)
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Lucide.Pencil, "Change semester", Modifier.size(15.dp), tint = scheme.onPrimaryContainer.copy(alpha = 0.8f))
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Group("Account") {
+            row {
+                ListRow(
+                    "Profiles", if (App.profiles.size > 1) "${App.profiles.size} accounts on this phone" else "Switch or add another account",
+                    androidx.compose.material.icons.Icons.Rounded.Groups, onClick = { showProfiles = true },
+                )
+            }
             row { ListRow("Manage credentials", null, Lucide.KeyRound, onClick = { nav.push { ManageCredentialsPage() } }) }
-            row { ListRow("Appearance", null, Lucide.Moon, onClick = { nav.push { AppearancePage() } }) }
-            row { ListRow("Customization", null, Lucide.Palette, onClick = { nav.push { CustomizationPage() } }) }
             row {
                 ListRow("Refresh all data", if (SyncAll.running) "Syncing with VTOP..." else null, Lucide.RefreshCw, chevron = false, onClick = {
                     scope.launch {
@@ -180,18 +283,35 @@ fun AccountTab() {
             }
             row {
                 val gmail = GmailOtpStore.read()
-                ListRow("Automatic OTP Fetching", if (gmail != null && GmailOtpStore.isEnabled()) "On · ${gmail.email}" else "Read your VTOP code from Gmail",
+                ListRow("Automatic OTP Fetching", if (gmail != null && GmailOtpStore.isEnabled()) "On" else "Read your VTOP code from Gmail",
                     Lucide.MailCheck, onClick = { nav.push { OtpAutofetchPage() } })
             }
+        }
+        Group("Look and feel") {
+            row { ListRow("Appearance", "Colours, dark mode, text size", Lucide.Moon, onClick = { nav.push { AppearancePage() } }) }
+            row { ListRow("Customization", "Choose what each page shows", Lucide.Palette, onClick = { nav.push { CustomizationPage() } }) }
             row { ListRow("Thumb Dock", if (DockSettings.enabled) "On" else null, Lucide.Hand, onClick = { nav.push { ThumbDockPage() } }) }
+        }
+        Group("Advanced") {
+            row { ListRow("Technical", if (App.prefs.lowData) "Low-data mode is on" else "Data saver and diagnostics", Icons.Rounded.Tune, onClick = { nav.push { TechnicalPage() } }) }
+        }
+        Group("About") {
             row { ListRow("Website", null, Lucide.Globe, onClick = { openUrl(context, WEBSITE_URL) }) }
             row { ListRow("Privacy Policy", null, Lucide.ShieldCheck, onClick = { openUrl(context, PRIVACY_POLICY_URL) }) }
             row { ListRow("About", null, Lucide.Info, onClick = { nav.push { AboutPage() } }) }
+        }
+        Group {
             row { ListRow("Logout", null, Lucide.LogOut, titleColor = LocalStatus.current.danger, chevron = false, onClick = { confirmLogout = true }) }
         }
     }
 
-    if (confirmLogout) ConfirmDialog("Log out?", { confirmLogout = false }, "Log out", "Your saved data on this phone is removed.") { App.logout() }
+    if (showProfiles) ProfileSwitcherSheet { showProfiles = false }
+
+    if (confirmLogout) ConfirmDialog(
+        "Log out?", { confirmLogout = false }, "Log out",
+        if (App.profiles.size > 1) "This account's saved data is removed from this phone, and another profile is shown. Your other profiles are not affected."
+        else "Your saved data on this phone is removed.",
+    ) { App.logout() }
 
     if (pickSemester) {
         val semesters = remember { Semesters.all() }
@@ -229,37 +349,18 @@ fun AccountTab() {
     }
 }
 
+/** The VTOP photo, decoded off the main thread once per photo; null while decoding or when there is none. */
 @Composable
-private fun ProfilePage() {
-    val p = App.user?.profile
-    Page("Profile") {
-        Group("You") {
-            row { Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Column {
-                    KeyValue("Name", p?.studentName ?: "")
-                    KeyValue("Registration", p?.registrationNumber ?: "")
-                    KeyValue("Application no.", p?.applicationNumber ?: "")
-                    KeyValue("Date of birth", p?.dob ?: "")
-                    KeyValue("Blood group", p?.bloodGroup ?: "")
-                    KeyValue("Email", p?.email ?: "")
-                }
-            } }
-        }
-        val m = p?.mentorDetails
-        if (m != null && m.facultyName.isNotBlank()) Group("Mentor") {
-            row { Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Column {
-                    KeyValue("Name", m.facultyName)
-                    KeyValue("Designation", m.facultyDesignation)
-                    KeyValue("Department", m.facultyDepartment)
-                    KeyValue("Cabin", m.cabin)
-                    KeyValue("Email", m.facultyEmail)
-                    KeyValue("Phone", m.facultyMobileNumber)
-                    KeyValue("Intercom", m.facultyIntercom)
-                }
-            } }
+private fun rememberProfilePhoto(base64: String): androidx.compose.ui.graphics.ImageBitmap? {
+    val photo by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, base64) {
+        value = if (base64.isBlank()) null else withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching {
+                val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
         }
     }
+    return photo
 }
 
 @Composable
@@ -267,25 +368,13 @@ fun AppearancePage() {
     val p = App.prefs
     val context = LocalContext.current
     var icon by remember { mutableStateOf(runCatching { AppIcons.current(context) }.getOrDefault("default")) }
-    val mode = when { p.followSystemTheme -> 2; !p.hasUserChosenTheme || p.isDarkModeEnabled -> 0; else -> 1 }
     Page("Appearance") {
-        Segmented(listOf("Dark", "Light", "System"), mode) { i ->
-            App.updatePrefs {
-                when (i) {
-                    0 -> it.copy(followSystemTheme = false, hasUserChosenTheme = true, isDarkModeEnabled = true)
-                    1 -> it.copy(followSystemTheme = false, hasUserChosenTheme = true, isDarkModeEnabled = false)
-                    else -> it.copy(followSystemTheme = true)
-                }
-            }
-        }
-        Group(footer = if (!glassSupported) "Liquid glass needs Android 12 or newer." else "Glass bends and blurs what is behind it. Turn it off on slower phones.") {
-            row { ListRow("Liquid Glass", null, Icons.Outlined.BlurOn, checked = p.liquidGlass && glassSupported, onCheckedChange = { on -> App.updatePrefs { it.copy(liquidGlass = on) } }) }
-            row { ListRow("Pure black", "In dark mode", Icons.Outlined.DarkMode, checked = p.isAmoledEnabled, onCheckedChange = { on -> App.updatePrefs { it.copy(isAmoledEnabled = on) } }) }
-        }
-        Group("Accent") {
-            for ((key, name) in AccentThemes) row {
-                ListRow(name, null, chevron = false, value = if (p.appTheme == key) "✓" else null, onClick = { App.updatePrefs { it.copy(appTheme = key) } })
-            }
+        ThemeModeControl()
+        Text("Palette", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+        PalettePicker(Modifier.padding(vertical = 4.dp))
+        Detail("Pixel follows your wallpaper on Android 12 and newer. The rest are fixed colours.", Modifier.padding(horizontal = 16.dp))
+        Group {
+            row { ListRow("Pure black", "In dark mode, for OLED screens", Icons.Rounded.DarkMode, checked = p.pureBlack, onCheckedChange = { on -> App.updatePrefs { it.copy(pureBlack = on) } }) }
         }
         Group("Text size") {
             row {
@@ -297,21 +386,56 @@ fun AppearancePage() {
                 }
             }
         }
-        Group("App icon") {
-            row {
-                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    for (v in AppIcons.all) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
-                        runCatching { AppIcons.set(context, v.key); icon = v.key; App.toast("App icon updated. It may take a few seconds to show up.") }
-                            .onFailure { App.toast("Could not change the app icon") }
-                    }.padding(6.dp)) {
-                        Image(painterResource(v.preview), v.label, Modifier.size(58.dp).clip(RoundedCornerShape(15.dp)).background(androidx.compose.ui.graphics.Color(0xFF16181C))
-                            .let { m -> if (icon == v.key) m.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(15.dp)) else m })
-                        Spacer(Modifier.height(6.dp))
-                        Detail(v.label)
-                    }
-                }
+        Text("App icon", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+        AppIconPicker(icon) { v ->
+            runCatching { AppIcons.set(context, v.key); icon = v.key; App.toast("App icon updated. It may take a few seconds to show up.") }
+                .onFailure { App.toast("Could not change the app icon") }
+        }
+    }
+}
+
+/** The four launcher icons as a 2 x 2 of equal cards: the real icon, its name and a one-line note. */
+@Composable
+private fun AppIconPicker(selected: String, onPick: (AppIcons.Variant) -> Unit) {
+    Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AppIcons.all.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (v in pair) AppIconCard(v, v.key == selected, Modifier.weight(1f)) { onPick(v) }
             }
         }
+    }
+}
+
+@Composable
+private fun AppIconCard(v: AppIcons.Variant, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val container by androidx.compose.animation.animateColorAsState(if (on) scheme.primaryContainer else scheme.surfaceContainer, label = "iconCard")
+    val ring by androidx.compose.animation.animateColorAsState(if (on) scheme.primary else Color.Transparent, label = "iconRing")
+    val shape = RoundedCornerShape(30.dp)
+    Column(
+        modifier.softClickable(onClick).clip(shape).background(container).border(2.dp, ring, shape).padding(vertical = 18.dp, horizontal = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Every tile is the same size and the same shape, so only the ring and the tick tell which is chosen.
+        Box(
+            Modifier.size(92.dp).clip(RoundedCornerShape(28.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(v.from, v.to), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Infinite)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (v.mark == null) Image(
+                painterResource(com.minimallabs.vsync.R.drawable.vsync_logo), v.label, Modifier.size(46.dp),
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+            ) else Image(painterResource(v.mark), v.label, Modifier.size(92.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (on) {
+                Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = scheme.primary)
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(v.label, style = MaterialTheme.typography.titleMedium, color = if (on) scheme.onPrimaryContainer else scheme.onSurface, maxLines = 1)
+        }
+        Detail(v.note, maxLines = 1, color = (if (on) scheme.onPrimaryContainer else LocalTones.current.secondaryLabel).copy(alpha = 0.8f))
     }
 }
 
@@ -319,23 +443,10 @@ fun AppearancePage() {
 fun CustomizationPage() {
     val p = App.prefs
     Page("Customization") {
-        Group("Academics", footer = "Grid shows the pages two per row.") {
-            row { ListRow("Grid layout", null, Icons.Outlined.AutoAwesomeMosaic, checked = !p.academicsListView, onCheckedChange = { on -> App.updatePrefs { it.copy(academicsListView = !on) } }) }
-        }
-        Group("Pages shown") {
-            row { ListRow("Grades", checked = !p.hideGrades, onCheckedChange = { on -> App.updatePrefs { it.copy(hideGrades = !on) } }) }
-            row { ListRow("Biometric Log", checked = !p.hideBiometric, onCheckedChange = { on -> App.updatePrefs { it.copy(hideBiometric = !on) } }) }
-            row { ListRow("Digital Assignments", checked = !p.hideDigitalAssignments, onCheckedChange = { on -> App.updatePrefs { it.copy(hideDigitalAssignments = !on) } }) }
-            row { ListRow("Outing", checked = !p.hideOuting, onCheckedChange = { on -> App.updatePrefs { it.copy(hideOuting = !on) } }) }
-            row { ListRow("Faculty Info", checked = !p.hideFacultyInfo, onCheckedChange = { on -> App.updatePrefs { it.copy(hideFacultyInfo = !on) } }) }
-            row { ListRow("Open VTOP", checked = !p.hideOpenVtop, onCheckedChange = { on -> App.updatePrefs { it.copy(hideOpenVtop = !on) } }) }
-            row { ListRow("Academic Calendar", checked = !p.hideAcademicCalendar, onCheckedChange = { on -> App.updatePrefs { it.copy(hideAcademicCalendar = !on) } }) }
-        }
-        Group("Home") {
-            row { ListRow("Class card", "Current and next class on For You", Icons.Outlined.ViewAgenda, checked = p.classStackEnabled, onCheckedChange = { on -> App.updatePrefs { it.copy(classStackEnabled = on) } }) }
-        }
+        FeatureGroup("For You", HomeSwitches)
+        FeatureGroup("Pages shown", AcademicSwitches)
         Group("Outing", footer = "Lets the app submit a weekend outing after the usual Friday/Saturday deadline. VTOP may still refuse it.") {
-            row { ListRow("Ignore weekend deadline", null, Icons.Outlined.FlightTakeoff, checked = p.bypassWeekendOutingRestriction, onCheckedChange = { on -> App.updatePrefs { it.copy(bypassWeekendOutingRestriction = on) } }) }
+            row { ListRow("Ignore weekend deadline", null, Icons.Rounded.FlightTakeoff, checked = p.bypassWeekendOutingRestriction, onCheckedChange = { on -> App.updatePrefs { it.copy(bypassWeekendOutingRestriction = on) } }) }
         }
     }
 }
@@ -343,8 +454,12 @@ fun CustomizationPage() {
 @Composable
 fun ThumbDockPage() {
     Page("Thumb Dock") {
-        Group(footer = "A handle on the edge of the screen. Hold it and slide to any page, or tap it. Drag the handle to move it to either edge.") {
-            row { ListRow("Thumb Dock", null, Icons.Outlined.PanTool, checked = DockSettings.enabled, onCheckedChange = { DockSettings.turn(it) }) }
+        Group(footer = "A handle on the edge of the screen. Tap it for the menu, or hold it and slide to any page. Drag the handle to move it to either edge.") {
+            row { ListRow("Thumb Dock", null, Icons.Rounded.PanTool, checked = DockSettings.enabled, onCheckedChange = { DockSettings.turn(it) }) }
+        }
+        Group("Quick taps", footer = "Tap the handle twice or three times in a row to jump straight to a page, from anywhere. The dots on the handle light up as you tap.") {
+            row { QuickTapRow("Double tap", DockSettings.doubleTap) { DockSettings.chooseDoubleTap(it) } }
+            row { QuickTapRow("Triple tap", DockSettings.tripleTap) { DockSettings.chooseTripleTap(it) } }
         }
         Group("Academics shortcuts", footer = "Attendance and Marks always stay. Choose up to ${DockSettings.MAX - DockSettings.locked.size} more.") {
             for (s in DockShortcuts.all) row {
@@ -356,172 +471,76 @@ fun ThumbDockPage() {
     }
 }
 
+/** One quick-tap setting: the row shows where it goes; tapping it opens a menu of places. */
+@Composable
+private fun QuickTapRow(title: String, current: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val dest = QuickTaps.all.firstOrNull { it.id == current } ?: QuickTaps.none
+    Box {
+        ListRow(title, QuickTaps.label(current), dest.icon, onClick = { open = true })
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            for (d in QuickTaps.all) androidx.compose.material3.DropdownMenuItem(
+                text = { Text(d.label) },
+                leadingIcon = { Icon(d.icon, null, Modifier.size(20.dp)) },
+                onClick = { onPick(d.id); open = false },
+            )
+        }
+    }
+}
+
+/** The builders, the stack, and nothing else. */
 @Composable
 private fun AboutPage() {
     val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
     Page("About") {
-        Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Logo(64.dp)
-            Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            BreathingBlob(Blob.Cookie, Blob.Sunny, size = 104.dp, container = scheme.primaryContainer) {
+                Logo(50.dp, color = scheme.onPrimaryContainer)
+            }
+            Spacer(Modifier.height(14.dp))
             Text("V-Sync", style = MaterialTheme.typography.headlineMedium)
             Detail("Version ${BuildConfig.VERSION_NAME}")
         }
-        Group(footer = "V-Sync is open source. It is not affiliated with VIT-AP University.") {
+        AppCard(container = scheme.surfaceContainer) {
+            Text("Made in Kotlin, powered by Rust", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Detail(
+                "A native Kotlin app on top of an advanced Rust scraper that talks to VTOP for you. " +
+                    "It reads your login OTP automatically from your own Gmail, keeps your data on this phone, " +
+                    "and works offline from what it has saved.",
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (tag in listOf("Kotlin", "Jetpack Compose", "Rust scraper", "Automatic OTP", "Offline first")) Pill(tag.uppercase(), color = scheme.onSurfaceVariant)
+            }
+        }
+        Text("Built by", style = MaterialTheme.typography.titleSmall, color = scheme.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+        Builder("Lynx", "github.com/Aditya-SSR", R.drawable.avatar_lynx) { openUrl(context, "https://github.com/Aditya-SSR") }
+        Builder("dgk", "github.com/dgk1503", R.drawable.avatar_dgk) { openUrl(context, "https://github.com/dgk1503") }
+        Group(footer = "V-Sync is not affiliated with VIT-AP University.") {
             row { ListRow("Website", null, Lucide.Globe, onClick = { openUrl(context, WEBSITE_URL) }) }
             row { ListRow("Privacy Policy", null, Lucide.ShieldCheck, onClick = { openUrl(context, PRIVACY_POLICY_URL) }) }
         }
-        Group("Built on the work of", footer = "V-Sync began as a fork of their VIT-AP Student app; the VTOP scraper is theirs (Apache-2.0).") {
-            row { ListRow("Udhay Adithya", "Mobile application developer", Icons.Outlined.Code, onClick = { openUrl(context, "https://github.com/Udhay-Adithya") }) }
-            row { ListRow("Sai Sanjay", "Backend / DevOps engineer", Icons.Outlined.Code, onClick = { openUrl(context, "https://github.com/sanjay7178") }) }
-        }
     }
 }
 
+/** One of the people behind the app: their GitHub photo, name and handle. */
 @Composable
-fun ManageCredentialsPage() {
-    val nav = LocalNav.current
-    val scope = rememberCoroutineScope()
-    val c = App.credentials
-    var password by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    Page("Credentials") {
-        if (c == null) { ErrorLine("Credentials not found"); return@Page }
-        Group(footer = "Changed your VTOP password? Enter the new one. It is checked with VTOP before it is saved.") {
-            row { ListRow("Registration", value = c.registrationNumber, chevron = false) }
+private fun Builder(name: String, handle: String, photo: Int, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().softClickable(onClick).clip(CardShape).background(scheme.surfaceContainer).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(painterResource(photo), name, Modifier.size(64.dp).clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleLarge)
+            Detail(handle)
         }
-        OutlinedTextField(password, { password = it }, label = { Text("New password") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-        error?.let { ErrorLine(it) }
-        PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = password.isNotEmpty() && !DemoMode.isOn, busy = busy) {
-            busy = true; error = null
-            scope.launch {
-                try {
-                    App.session.resetClient()
-                    AuthRepo.fetchSemesters(c.registrationNumber, password) // proves the password works
-                    App.updateCredentials(c.copy(password = password))
-                    App.toast("Credentials updated successfully")
-                    nav.pop()
-                } catch (e: Throwable) {
-                    error = Failures.messageFor(e)
-                } finally {
-                    busy = false
-                }
-            }
-        }
+        Icon(Lucide.ChevronRight, null, Modifier.size(22.dp), tint = scheme.onSurfaceVariant)
     }
 }
 
-// ------------------------------------------------------------------ automatic OTP
-
-private fun seenIn(s: MailboxSummary): String {
-    if (s.count == 0) return "No email from VTOP in your Inbox in the last 30 days. The next code will be picked up when it arrives."
-    val count = "${s.count} VTOP email${if (s.count == 1) "" else "s"} in your Inbox in the last 30 days"
-    val latest = s.latest ?: return "Found $count."
-    val at = Instant.ofEpochMilli(latest).atZone(ZoneId.systemDefault())
-    return "Found $count. The newest arrived ${at.format(DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLISH))}."
-}
-
-/**
- * Gmail OTP reader set-up. The disclosure is deliberately plain (Play review):
- * the fields only appear after the student agrees, and agreement is asked afresh each time.
- */
-@Composable
-fun OtpAutofetchPage() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var account by remember { mutableStateOf(GmailOtpStore.read()) }
-    var enabled by remember { mutableStateOf(GmailOtpStore.isEnabled()) }
-    var agreed by remember { mutableStateOf(false) }
-    var showConsent by remember { mutableStateOf(false) }
-    var email by remember { mutableStateOf("") }
-    var appPassword by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // message, isError
-    var confirmRemove by remember { mutableStateOf(false) }
-
-    fun check(acc: GmailOtpAccount, onOk: () -> Unit) {
-        busy = true; status = null
-        scope.launch {
-            try {
-                val seen = GmailOtpReader({ ImapOtpMailbox(acc.email, acc.appPassword) }).check()
-                val wasNew = account == null
-                onOk()
-                status = (if (wasNew) "Connected. " else "Gmail works. ") + seenIn(seen) to false
-            } catch (e: OtpReaderException) {
-                status = "Could not connect to Gmail. ${e.userMessage}" to true
-            } catch (_: Throwable) {
-                status = "Could not connect to Gmail." to true
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    Page("Automatic OTP", subtitle = "VSync can read the code VTOP emails you and enter it for you, on this phone, through your own Gmail.") {
-        val acc = account
-        if (acc != null) {
-            Group(footer = acc.email) {
-                row { ListRow("Connected", null, Icons.Outlined.MarkEmailRead, titleColor = LocalStatus.current.success, chevron = false) }
-                row { ListRow("Read codes automatically", checked = enabled, onCheckedChange = { on -> GmailOtpStore.setEnabled(on); enabled = on }) }
-                row { ListRow(if (busy) "Testing..." else "Test connection", chevron = false, onClick = { if (!busy) check(acc) {} }) }
-                row { ListRow("Remove Gmail", titleColor = LocalStatus.current.danger, chevron = false, onClick = { confirmRemove = true }) }
-            }
-        } else if (!agreed) {
-            AppCard {
-                Text("Not set up", style = MaterialTheme.typography.titleMedium)
-                Detail("This is optional. It needs a Google app password, and VSync will ask you to review exactly what it can see before you enter anything.")
-                Spacer(Modifier.height(14.dp))
-                PrimaryButton("Review and set up", Modifier.fillMaxWidth()) { showConsent = true }
-            }
-        } else {
-            Group("Set up, once", footer = "If Google says app passwords are not available for your account, your college has turned them off and this cannot be used.") {
-                row { ListRow("1. Turn on 2-Step Verification", "For the Google account that gets your VTOP emails", onClick = { openUrl(context, "https://myaccount.google.com/security") }) }
-                row { ListRow("2. Create an app password", "Name it VSync", onClick = { openUrl(context, "https://myaccount.google.com/apppasswords") }) }
-                row { ListRow("3. Paste both below", null, chevron = false) }
-            }
-            OutlinedTextField(email, { email = it.trim() }, label = { Text("Gmail address") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(appPassword, { appPassword = it }, label = { Text("App password") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-            Detail("An app password is 16 letters, shown by Google in four groups of four.", Modifier.padding(horizontal = 4.dp))
-            PrimaryButton("Connect", Modifier.fillMaxWidth(), busy = busy) {
-                val pw = GmailOtpStore.normalisePassword(appPassword)
-                when {
-                    !GmailOtpStore.isValidEmail(email) -> status = "Enter the Gmail address your VTOP codes are sent to." to true
-                    pw == null -> status = "An app password is 16 letters, shown by Google in four groups of four." to true
-                    else -> {
-                        val a = GmailOtpAccount(email, pw)
-                        check(a) { GmailOtpStore.save(a); account = a; enabled = true; appPassword = "" }
-                    }
-                }
-            }
-        }
-        status?.let { (msg, isError) -> if (isError) ErrorLine(msg) else Detail(msg, Modifier.padding(horizontal = 4.dp)) }
-    }
-
-    if (showConsent) AlertDialog(
-        onDismissRequest = {}, // must answer
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Read your VTOP code from Gmail?", style = MaterialTheme.typography.titleMedium) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("To do this, VSync signs in to your Gmail account on this phone with an app password that you create, and reads the login code that VTOP emails you.", style = MaterialTheme.typography.bodyMedium)
-                Text("It only looks at email from noreply.sdc@vitap.ac.in, and only while VSync is waiting for a login code.", style = MaterialTheme.typography.bodyMedium)
-                Text("It only reads. It never changes, marks, moves, deletes or sends any email.", style = MaterialTheme.typography.bodyMedium)
-                Text("Your Gmail address and app password are stored encrypted on this phone (Android Keystore). They are used only to sign in to Gmail, and are never sent to VSync or to anyone else.", style = MaterialTheme.typography.bodyMedium)
-                Text("Nothing from your mailbox leaves this phone, except the code VSync enters into VTOP for you.", style = MaterialTheme.typography.bodyMedium)
-                Text("You can remove it here at any time, and revoke the app password in your Google account.", style = MaterialTheme.typography.bodyMedium)
-            }
-        },
-        confirmButton = { TextButton(onClick = { showConsent = false; agreed = true }) { Text("I agree") } },
-        dismissButton = { TextButton(onClick = { showConsent = false }) { Text("Not now") } },
-    )
-
-    if (confirmRemove) ConfirmDialog("Remove Gmail?", { confirmRemove = false }, "Remove",
-        "VSync forgets the app password and stops reading your mail. You can set it up again later.") {
-        GmailOtpStore.clear(); account = null; enabled = false; agreed = false
-        status = "Removed. VSync no longer reads your Gmail." to false
-    }
-}
 

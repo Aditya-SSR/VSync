@@ -2,16 +2,17 @@ package com.minimallabs.vsync.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -39,11 +40,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonShapes
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -58,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
@@ -87,7 +94,7 @@ class Nav {
 
 val LocalNav = staticCompositionLocalOf<Nav> { error("no nav") }
 
-/** Shows the top page with a slide; earlier pages keep their state. */
+/** Shows the top page with a shared-axis slide; earlier pages keep their state. */
 @Composable
 fun NavHostLayer(nav: Nav) {
     BackHandler(enabled = nav.stack.isNotEmpty()) { nav.pop() }
@@ -97,8 +104,8 @@ fun NavHostLayer(nav: Nav) {
         targetState = top,
         transitionSpec = {
             val forward = (targetState?.id ?: 0) > (initialState?.id ?: 0)
-            if (forward) (slideInHorizontally { it } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
-            else (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it } + fadeOut())
+            if (forward) (slideInHorizontally(spring(0.9f, 700f)) { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 6 } + fadeOut())
+            else (slideInHorizontally(spring(0.9f, 700f)) { -it / 6 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
         },
         label = "nav",
     ) { entry ->
@@ -113,9 +120,8 @@ fun NavHostLayer(nav: Nav) {
 // ---------------------------------------------------------------- page scaffolds
 
 /**
- * A page: back arrow beside a big title in the heading colour (as in the
- * Flutter app), then the content. Pass an empty [title] for a page that draws
- * its own top (Home, Timetable).
+ * A page: a tonal back button, then a big title, then the content. Pass an empty [title] for a
+ * page that draws its own top (Home, Timetable).
  */
 @Composable
 fun Page(
@@ -126,9 +132,16 @@ fun Page(
     back: Boolean = true,
     subtitle: String? = null,
     titleStyle: androidx.compose.ui.text.TextStyle? = null,
+    onRefresh: (() -> Unit)? = null,
+    refreshing: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val nav = LocalNav.current
+    // Pull down to refresh (when the page offers it): a morphing shape follows the finger.
+    val pull: @Composable (@Composable () -> Unit) -> Unit = { body ->
+        if (onRefresh != null && scroll) PullRefresh(refreshing, onRefresh) { body() } else body()
+    }
+    pull {
     Column(
         Modifier.fillMaxSize().statusBarsPadding()
             .let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
@@ -137,25 +150,58 @@ fun Page(
     ) {
         Spacer(Modifier.height(8.dp))
         if (title.isNotEmpty() || back) {
+            // The back button and the title share one row: no wasted band at the top.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (back) {
-                    Icon(
-                        Lucide.ArrowLeft, "Back",
-                        Modifier.offset(x = (-8).dp).size(44.dp).clip(CircleShape).clickable { nav.pop() }.padding(10.dp),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { nav.pop() },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Lucide.ArrowLeft, "Back", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface) }
+                    Spacer(Modifier.width(14.dp))
                 }
                 Text(
                     title, style = titleStyle ?: MaterialTheme.typography.headlineLarge,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
                 actions()
             }
         }
-        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = LocalTones.current.secondaryLabel, modifier = Modifier.offset(y = (-6).dp))
+        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = LocalTones.current.secondaryLabel, modifier = Modifier.offset(y = (-8).dp))
         content()
         if (scroll) Spacer(Modifier.height(130.dp))
+    }
+    }
+}
+
+/**
+ * Pull to refresh with Pixel's own indicator: a loading shape that morphs as you pull and keeps
+ * spinning while [refreshing]. Wraps a scrolling page.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PullRefresh(refreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    val ticks = rememberTicks()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { ticks.confirm(); com.minimallabs.vsync.core.Connectivity.nudge(); onRefresh() },
+        modifier = modifier.fillMaxSize(),
+        state = state,
+        indicator = {
+            androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(
+                state = state, isRefreshing = refreshing,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+            )
+        },
+    ) {
+        // The page follows the finger down (and rests there while refreshing) so the shape never covers it.
+        val settle by animateFloatAsState(if (refreshing) 1f else 0f, spring(0.8f, 400f), label = "pullSettle")
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                val pulled = if (refreshing) 0f else state.distanceFraction.coerceIn(0f, 1.2f)
+                translationY = maxOf(settle, pulled) * 56.dp.toPx()
+            },
+        ) { content() }
     }
 }
 
@@ -166,24 +212,38 @@ fun TabScreen(title: String, subtitle: String? = null, actions: @Composable RowS
 
 // ---------------------------------------------------------------- surfaces
 
-/** The standard card: solid surfaceContainerLow, radius 24. */
+/** The standard card: a tonal container, radius 28. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     padding: PaddingValues = PaddingValues(20.dp),
-    bordered: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") bordered: Boolean = false,
+    container: Color = MaterialTheme.colorScheme.surfaceContainer,
+    shape: Shape = CardShape,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier.fillMaxWidth().glass(CardShape, bordered = bordered).clip(CardShape)
+        modifier.fillMaxWidth().clip(shape).background(container)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
             .padding(padding),
         content = content,
     )
 }
 
-/** A grouped list in one card; rows are separated by hairlines that start at the text. */
+/** Corners for row [i] of [count] in a Pixel Settings-style list: big outside, small between. */
+fun segmentShape(i: Int, count: Int): Shape {
+    val big = CardRadius
+    val small = InnerRadius
+    return when {
+        count <= 1 -> RoundedCornerShape(big)
+        i == 0 -> RoundedCornerShape(big, big, small, small)
+        i == count - 1 -> RoundedCornerShape(small, small, big, big)
+        else -> RoundedCornerShape(small)
+    }
+}
+
+/** A grouped list: one tonal tile per row, big corners at the ends and small ones between. */
 class GroupScope {
     internal val rows = ArrayList<@Composable () -> Unit>()
     fun row(content: @Composable () -> Unit) { rows.add(content) }
@@ -195,20 +255,20 @@ fun Group(header: String? = null, footer: String? = null, build: GroupScope.() -
     if (scope.rows.isEmpty()) return
     Column {
         if (header != null) Text(
-            header.uppercase(), style = MaterialTheme.typography.labelMedium, color = LocalTones.current.secondaryLabel,
-            modifier = Modifier.padding(start = 6.dp, bottom = 10.dp, top = 6.dp),
+            header, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, top = 6.dp),
         )
-        Column(Modifier.fillMaxWidth().glass(GroupShape).clip(GroupShape).padding(vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val count = scope.rows.size
             scope.rows.forEachIndexed { i, r ->
-                if (i > 0) Box(Modifier.padding(start = 62.dp, end = 24.dp).fillMaxWidth().height(1.dp).background(LocalTones.current.separator.copy(alpha = 0.7f)))
-                r()
+                Box(Modifier.fillMaxWidth().clip(segmentShape(i, count)).background(MaterialTheme.colorScheme.surfaceContainer)) { r() }
             }
         }
-        if (footer != null) Detail(footer, Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp))
+        if (footer != null) Detail(footer, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
     }
 }
 
-/** A list row: an outline icon, the title, optional detail, then a value, switch or chevron. */
+/** A list row: an icon bubble, the title, optional detail, then a value, switch or chevron. */
 @Composable
 fun ListRow(
     title: String,
@@ -222,29 +282,34 @@ fun ListRow(
     onClick: (() -> Unit)? = null,
 ) {
     val click: (() -> Unit)? = onClick ?: if (checked != null && onCheckedChange != null) ({ onCheckedChange(!checked) }) else null
+    val scheme = MaterialTheme.colorScheme
+    val special = titleColor != scheme.onSurface
     Row(
         Modifier.fillMaxWidth().let { if (click != null) it.clickable(onClick = click) else it }
-            .padding(start = 20.dp, end = 18.dp, top = 15.dp, bottom = 15.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, null, Modifier.size(23.dp), tint = if (titleColor != MaterialTheme.colorScheme.onSurface) titleColor else LocalTones.current.secondaryLabel)
-            Spacer(Modifier.width(19.dp))
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(if (special) titleColor.copy(alpha = 0.14f) else scheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, null, Modifier.size(22.dp), tint = if (special) titleColor else scheme.onSecondaryContainer) }
+            Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize), color = titleColor)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = LocalTones.current.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp), color = titleColor)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = LocalTones.current.secondaryLabel, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         if (value != null) {
             Spacer(Modifier.width(8.dp))
             Text(value, style = MaterialTheme.typography.bodyMedium, color = LocalTones.current.secondaryLabel, maxLines = 1)
         }
         if (checked != null) {
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             IosSwitch(checked) { onCheckedChange?.invoke(it) }
         } else if (onClick != null && chevron) {
             Spacer(Modifier.width(4.dp))
-            Icon(Lucide.ChevronRight, null, Modifier.size(20.dp), tint = LocalTones.current.secondaryLabel)
+            Icon(Lucide.ChevronRight, null, Modifier.size(22.dp), tint = LocalTones.current.tertiaryLabel)
         }
     }
 }
@@ -256,95 +321,90 @@ fun SettingRow(
     onCheckedChange: ((Boolean) -> Unit)? = null, titleColor: Color = MaterialTheme.colorScheme.onSurface, onClick: (() -> Unit)? = null,
 ) = ListRow(title, subtitle, icon, null, checked, onCheckedChange, titleColor, true, onClick)
 
-/** The Flutter app's switch: a light track with a dark thumb when on. */
+/** Material's switch with the Pixel check in the thumb (the name is from the iOS look it replaced). */
 @Composable
 fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
-    val x by animateDpAsState(if (checked) 22.dp else 0.dp, spring(dampingRatio = 0.7f, stiffness = 600f), label = "sw")
-    val track by animateColorAsState(if (checked) MaterialTheme.colorScheme.primary else LocalTones.current.fill, label = "track")
-    val thumb by animateColorAsState(if (checked) MaterialTheme.colorScheme.onPrimary else LocalTones.current.secondaryLabel, label = "thumb")
-    Box(
-        Modifier.size(56.dp, 32.dp).clip(CircleShape).background(track)
-            .let { if (!checked) it.border(1.5.dp, LocalTones.current.secondaryLabel.copy(alpha = 0.5f), CircleShape) else it }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onChange(!checked) }
-            .padding(4.dp),
-    ) {
-        Box(Modifier.offset(x = x).size(24.dp).clip(CircleShape).background(thumb))
-    }
+    Switch(
+        checked = checked, onCheckedChange = onChange,
+        thumbContent = if (checked) ({ Icon(Icons.Rounded.Check, null, Modifier.size(SwitchDefaults.IconSize)) }) else null,
+    )
 }
 
-/** The Flutter segmented control: a dark pill track with an accent-filled selection. */
+/** A connected pill control: a tonal track with the selection sliding under the label. */
 @Composable
 fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().height(58.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(5.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(5.dp)) {
         val w = maxWidth / labels.size
-        val x by animateDpAsState(w * selected, spring(dampingRatio = 0.8f, stiffness = 500f), label = "seg")
+        val x by animateDpAsState(w * selected, spring(dampingRatio = 0.92f, stiffness = 560f), label = "seg")
         Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(CircleShape).background(MaterialTheme.colorScheme.primary))
         Row(Modifier.fillMaxSize()) {
             labels.forEachIndexed { i, label ->
+                val tint by animateColorAsState(
+                    if (i == selected) MaterialTheme.colorScheme.onPrimary else LocalTones.current.secondaryLabel, label = "segTint",
+                )
                 Box(
                     Modifier.weight(1f).fillMaxHeight()
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(i) },
                     contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label, style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                        color = if (i == selected) MaterialTheme.colorScheme.onPrimary else LocalTones.current.secondaryLabel,
-                    )
-                }
+                ) { Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, color = tint) }
             }
         }
     }
 }
 
-/** Filled pill button. */
+/** Filled button; it squares up when pressed (Material 3 Expressive). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
-    Box(
-        modifier.height(54.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f))
-            .clickable(enabled = enabled && !busy, onClick = onClick).padding(horizontal = 22.dp),
-        contentAlignment = Alignment.Center,
+    androidx.compose.material3.Button(
+        onClick = onClick, enabled = enabled && !busy, modifier = modifier.height(56.dp),
+        shapes = ButtonDefaults.shapes(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
-        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-        else Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimary)
+        if (busy) LoadingIndicator(Modifier.size(28.dp), color = MaterialTheme.colorScheme.onPrimary)
+        else Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
     }
 }
 
-/** Quiet button: a card-coloured pill. */
+/** Quiet button: a tonal pill. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SecondaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(
-        modifier.height(54.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 22.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.4f)) }
+    androidx.compose.material3.FilledTonalButton(
+        onClick = onClick, enabled = enabled, modifier = modifier.height(56.dp),
+        shapes = ButtonDefaults.shapes(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+    ) { Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false) }
 }
 
-/** A text action ("Manage", "Add") in the secondary colour. */
+/** A text action ("Manage", "Add") in the accent colour. */
 @Composable
-fun TextAction(text: String, modifier: Modifier = Modifier, color: Color = LocalTones.current.secondaryLabel, enabled: Boolean = true, onClick: () -> Unit) {
+fun TextAction(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, enabled: Boolean = true, onClick: () -> Unit) {
     Text(
         text, style = MaterialTheme.typography.titleMedium.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize),
         color = color.copy(alpha = if (enabled) 1f else 0.4f),
-        modifier = modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier = modifier.clip(CircleShape).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
     )
 }
 
-/** A round icon button for the title row. */
+/** A round tonal icon button for the title row. */
 @Composable
 fun BarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, label, Modifier.size(22.dp), tint = LocalTones.current.secondaryLabel)
-    }
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface) }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BarSpinner() {
-    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
+    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(34.dp)) }
 }
 
 // ---------------------------------------------------------------- text
 
-/** A section heading in the heading colour, with an optional action on the right. */
+/** A section heading, with an optional action on the right. */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -353,29 +413,35 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composab
     }
 }
 
-/** Small secondary text (Inter). */
+/** Small secondary text. */
 @Composable
-fun Detail(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, color: Color = LocalTones.current.secondaryLabel) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = color, modifier = modifier, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+fun Detail(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, color: Color = LocalTones.current.secondaryLabel, center: Boolean = false) {
+    Text(
+        text, style = MaterialTheme.typography.bodyMedium, color = color, modifier = modifier, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+        textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else null,
+    )
 }
 
 @Composable
 fun Muted(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) = Detail(text, modifier, maxLines)
 
-/** An outlined pill tag ("THEORY", "Exam"). */
+/**
+ * A small tonal tag ("THEORY", "NOW"). Without a [container] it tints a soft fill from [color];
+ * with one it is a solid chip.
+ */
 @Composable
 fun Pill(
     text: String,
-    color: Color = MaterialTheme.colorScheme.onSurface,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     container: Color = Color.Transparent,
     modifier: Modifier = Modifier,
 ) {
     Text(
-        text, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.sp),
+        text, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.8.sp),
         color = color, maxLines = 1,
-        modifier = modifier.clip(RoundedCornerShape(8.dp)).background(container)
-            .let { if (container == Color.Transparent) it.border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(8.dp)) else it }
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+        modifier = modifier.clip(CircleShape)
+            .background(if (container == Color.Transparent) color.copy(alpha = 0.13f) else container)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
 
@@ -395,30 +461,33 @@ fun Hairline(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(LocalTones.current.separator.copy(alpha = 0.6f)))
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CenterLoader(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp) }
+    Box(modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(56.dp)) }
 }
 
 @Composable
-fun EmptyState(title: String, message: String? = null, action: String? = null, onAction: (() -> Unit)? = null) {
+fun EmptyState(title: String, message: String? = null, action: String? = null, icon: ImageVector = Icons.Rounded.AutoAwesome, onAction: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(vertical = 44.dp, horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, style = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface), textAlign = TextAlign.Center)
+        BreathingBlob(Blob.Cookie, Blob.Sunny, size = 92.dp, container = MaterialTheme.colorScheme.secondaryContainer) {
+            Icon(icon, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         if (message != null) {
             Spacer(Modifier.height(6.dp))
             Text(message, style = MaterialTheme.typography.bodyMedium, color = LocalTones.current.secondaryLabel, textAlign = TextAlign.Center)
         }
         if (action != null && onAction != null) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             SecondaryButton(action, onClick = onAction)
         }
     }
 }
 
 @Composable
-fun ErrorLine(message: String) {
-    Text(message, style = MaterialTheme.typography.bodyMedium, color = LocalStatus.current.danger, modifier = Modifier.padding(horizontal = 4.dp))
-}
+fun ErrorLine(message: String) = ErrorNotice(message)
 
 /** A horizontally scrolling row of choice chips. */
 @Composable
@@ -428,9 +497,10 @@ fun ChipRow(options: List<String>, selected: String?, label: (String) -> String 
             val on = o == selected
             Text(
                 label(o), style = MaterialTheme.typography.labelLarge, maxLines = 1,
-                color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable { onPick(o) }.padding(horizontal = 16.dp, vertical = 9.dp),
+                color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                    .background(if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { onPick(o) }.padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
     }

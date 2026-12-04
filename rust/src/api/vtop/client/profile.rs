@@ -198,6 +198,18 @@ impl VtopClient {
     pub async fn get_student_profile(
         &mut self,
     ) -> VtopResult<crate::api::vtop::types::student_profile::StudentProfile> {
+        self.get_student_profile_with(true).await
+    }
+
+    /// The profile page, with or without the grade-history page on top of it.
+    ///
+    /// Grade history is a second full page load whose content changes once a
+    /// semester, so a data-saving refresh can leave it out and keep the copy it
+    /// already has.
+    pub async fn get_student_profile_with(
+        &mut self,
+        include_grade_history: bool,
+    ) -> VtopResult<crate::api::vtop::types::student_profile::StudentProfile> {
         if !self.session.is_authenticated() {
             return Err(VtopError::SessionExpired);
         }
@@ -225,8 +237,16 @@ impl VtopClient {
         profile.registration_number = self.username.clone();
 
         // Fetch grade history and add it to the profile
-        let grade_history = self.get_grade_history().await?;
-        profile.grade_history = grade_history;
+        if include_grade_history {
+            profile.grade_history = self.get_grade_history().await?;
+        } else {
+            profile.grade_history = GradeHistory {
+                credits_registered: String::new(),
+                credits_earned: String::new(),
+                cgpa: String::new(),
+                courses: Vec::new(),
+            };
+        }
 
         Ok(profile)
     }

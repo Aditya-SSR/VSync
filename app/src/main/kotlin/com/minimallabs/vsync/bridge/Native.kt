@@ -17,6 +17,23 @@ internal object Native {
     @JvmStatic external fun newClient(username: String, password: String, userAgent: String): Long
     @JvmStatic external fun freeClient(handle: Long)
     @JvmStatic external fun call(handle: Long, method: String, argsJson: String, payload: ByteArray?): ByteArray?
+    @JvmStatic external fun configure(settingsJson: String): String
+    @JvmStatic external fun diagnostics(): String
+    @JvmStatic external fun connectionCheck(userAgent: String): String
+}
+
+/** The scraper's tuning knobs and flight recorder (Technical settings). Every call is safe to make even if the .so is older. */
+object Engine {
+    /** Applies the settings to the scraper; clients created afterwards also pick up the timeouts. */
+    fun configure(json: String) { runCatching { Native.configure(json) } }
+
+    /** Settings in force, counters and the last calls (method names and timings only), as JSON. */
+    suspend fun diagnostics(): String = withContext(Dispatchers.IO) { runCatching { Native.diagnostics() }.getOrDefault("{}") }
+
+    /** Times a credential-free request to VTOP's public page. */
+    suspend fun checkConnection(userAgent: String): String = withContext(Dispatchers.IO) {
+        runCatching { Native.connectionCheck(userAgent) }.getOrDefault("""{"ok":false,"error":"The scraper could not run the check"}""")
+    }
 }
 
 /** An error reported by the Rust scraper. [type] is the name the Flutter app matched on. */

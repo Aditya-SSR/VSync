@@ -3,7 +3,6 @@ use image::DynamicImage;
 use lazy_static::lazy_static;
 use ndarray::{Array, Array1, Array2};
 use serde::Deserialize;
-use std::collections::HashMap;
 
 use crate::api::vtop::vtop_client::{VtopError, VtopResult};
 
@@ -14,27 +13,42 @@ struct Weights {
 }
 
 lazy_static! {
-    static ref BITMAPS: HashMap<char, Vec<Vec<u8>>> =
-        serde_json::from_str(include_str!("./captcha/bitmaps.json")).unwrap();
-    static ref WEIGHTS_DATA: Weights =
-        serde_json::from_str(include_str!("./captcha/weights.json")).unwrap();
+    /// The model, parsed and shaped once instead of on every solve.
+    static ref MODEL: (Array2<f64>, Array1<f64>) = {
+        let data: Weights = serde_json::from_str(include_str!("./captcha/weights.json"))
+            .expect("embedded captcha weights are valid JSON");
+        let rows = data.weights.len();
+        let cols = data.weights[0].len();
+        let flat: Vec<f64> = data.weights.into_iter().flatten().collect();
+        (
+            Array2::from_shape_vec((rows, cols), flat).expect("embedded captcha weights are rectangular"),
+            Array1::from_vec(data.biases),
+        )
+    };
 }
+
+/// The captcha image VTOP serves is always this size; the character cut-outs below are
+/// fixed offsets into it, so any other size means the layout changed and indexing would panic.
+const CAPTCHA_W: usize = 200;
+const CAPTCHA_H: usize = 40;
 
 /// Solves the captcha from a base64 encoded image string.
 pub async fn solve_captcha(captcha_data: &str) -> VtopResult<String> {
     let img = decode_base64_image(captcha_data)?;
+    if img.width() as usize != CAPTCHA_W || img.height() as usize != CAPTCHA_H {
+        return Err(VtopError::ParseError(format!(
+            "Unexpected captcha size {}x{}",
+            img.width(),
+            img.height()
+        )));
+    }
     let pd = img.to_rgba8();
     let bls_data = saturation(&pd.to_vec());
 
     let mut out = String::new();
     let label_txt = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-    let weights: Array2<f64> = Array2::from_shape_vec(
-        (WEIGHTS_DATA.weights.len(), WEIGHTS_DATA.weights[0].len()),
-        WEIGHTS_DATA.weights.iter().flatten().cloned().collect(),
-    )
-    .unwrap();
-    let biases: Array1<f64> = Array1::from_vec(WEIGHTS_DATA.biases.clone());
+    let (weights, biases) = &*MODEL;
 
     for i in 0..6 {
         let x1 = (i + 1) * 25 + 2;
@@ -55,8 +69,8 @@ pub async fn solve_captcha(captcha_data: &str) -> VtopResult<String> {
             .into_shape_with_order((1, flattened.len()))
             .unwrap();
 
-        let mul_result = bls_i_2d.dot(&weights);
-        let add_result = &mul_result + &biases;
+        let mul_result = bls_i_2d.dot(weights);
+        let add_result = &mul_result + biases;
         let softmax_result = max_soft(&add_result.row(0).to_owned());
 
         let mut max_prob = 0.0;
@@ -67,7 +81,7 @@ pub async fn solve_captcha(captcha_data: &str) -> VtopResult<String> {
                 max_idx = idx;
             }
         }
-        out.push(label_txt.chars().nth(max_idx).unwrap());
+        out.push(label_txt.chars().nth(max_idx).unwrap_or('A'));
     }
     Ok(out)
 }
@@ -97,10 +111,10 @@ fn saturation(d: &[u8]) -> Vec<Vec<u8>> {
         });
     }
 
-    let mut img = vec![vec![0; 200]; 40];
-    for i in 0..40 {
-        for j in 0..200 {
-            img[i][j] = saturate[i * 200 + j];
+    let mut img = vec![vec![0; CAPTCHA_W]; CAPTCHA_H];
+    for i in 0..CAPTCHA_H {
+        for j in 0..CAPTCHA_W {
+            img[i][j] = saturate[i * CAPTCHA_W + j];
         }
     }
     img

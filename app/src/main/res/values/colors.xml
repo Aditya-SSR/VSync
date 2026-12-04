@@ -5,4 +5,5 @@
     <color name="widget_title_color">#666666</color>
     <color name="widget_text_primary">#000000</color>
     <color name="widget_text_secondary">#666666</color>
+    <!-- Launcher icon backgrounds: the same V on a different colour. -->
 </resources>

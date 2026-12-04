@@ -55,6 +55,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- Retired icon (Lilac): kept disabled so a phone that had it selected is moved back to the default on next launch. -->
+        <activity-alias android:name=".MainActivityLilac" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_launcher" android:label="VSync" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Retired icon (Paper): same. -->
+        <activity-alias android:name=".MainActivityPaper" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_launcher" android:label="VSync" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <receiver android:name=".feature.widget.ClassWidget" android:exported="false" android:label="Next class">
             <intent-filter>

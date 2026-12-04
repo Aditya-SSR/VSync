@@ -29,23 +29,53 @@ pub async fn fetch_semesters(client: &mut VtopClient) -> Result<SemesterData, Vt
 }
 
 /// Fetches comprehensive student data including profile, attendance, timetable,
-/// exam schedule, grade history, and marks for a specific semester.
+/// exam schedule and marks for a specific semester (and, unless `skip_grades`,
+/// the grade history that rides along with the profile).
 ///
-/// This function consolidates multiple API calls into a single request, providing
-/// all essential student data in one response structure.
+/// The profile goes first on its own: it proves the session is good and keeps a
+/// dead one from fanning out into four failing requests. The four semester pages
+/// are independent of each other, so unless the app turned parallel fetching off
+/// they load at the same time over the one warm connection pool: one round trip
+/// of waiting instead of four.
 ///
 /// # Returns
 /// A serialized JSON string containing all student data on success, or a `VtopError` on failure.
 pub async fn fetch_all_data(
     client: &mut VtopClient,
     semester_id: String,
+    skip_grades: bool,
 ) -> Result<String, VtopError> {
-    // Fetch all data sequentially due to Rust borrowing rules
-    let profile = client.get_student_profile().await?;
-    let attendance = client.get_attendance(&semester_id).await?;
-    let timetable = client.get_timetable(&semester_id).await?;
-    let exam_schedule = client.get_exam_schedule(&semester_id).await?;
-    let marks = client.get_marks(&semester_id).await?;
+    let profile = client.get_student_profile_with(!skip_grades).await?;
+
+    let (attendance, timetable, exam_schedule, marks) = if crate::api::tuning::parallel_fetches() {
+        let (mut a, mut t, mut e, mut m) =
+            (client.fork(), client.fork(), client.fork(), client.fork());
+        let (attendance, timetable, exam_schedule, marks) = tokio::join!(
+            a.get_attendance(&semester_id),
+            t.get_timetable(&semester_id),
+            e.get_exam_schedule(&semester_id),
+            m.get_marks(&semester_id),
+        );
+        // A fork only sees its own copy of the session flag; carry an expiry back.
+        let expired = [
+            matches!(attendance, Err(VtopError::SessionExpired)),
+            matches!(timetable, Err(VtopError::SessionExpired)),
+            matches!(exam_schedule, Err(VtopError::SessionExpired)),
+            matches!(marks, Err(VtopError::SessionExpired)),
+        ]
+        .contains(&true);
+        if expired {
+            client.session.set_authenticated(false);
+        }
+        (attendance?, timetable?, exam_schedule?, marks?)
+    } else {
+        (
+            client.get_attendance(&semester_id).await?,
+            client.get_timetable(&semester_id).await?,
+            client.get_exam_schedule(&semester_id).await?,
+            client.get_marks(&semester_id).await?,
+        )
+    };
 
     let comprehensive_data = ComprehensiveDataResponse {
         profile,
@@ -58,6 +88,41 @@ pub async fn fetch_all_data(
     serde_json::to_string(&comprehensive_data).map_err(|e| {
         VtopError::ParseError(format!("Failed to serialize comprehensive data: {}", e))
     })
+}
+
+/// A quick health probe of the path to VTOP, for the app's Technical page.
+///
+/// Opens a fresh connection (DNS, TCP and TLS included) and asks for the public
+/// sign-in page, with no credentials and no login. Reports how long the headers
+/// and the whole body took, the status and the size. Never fails: a problem is
+/// reported inside the JSON.
+pub async fn connection_check(user_agent: String) -> String {
+    use std::time::Instant;
+    let client = get_vtop_client(String::new(), String::new(), user_agent);
+    let url = format!("{}/vtop/open/page", client.config.base_url);
+    let started = Instant::now();
+    let result = match client.client.get(url).send().await {
+        Ok(resp) => {
+            let status = resp.status().as_u16();
+            let headers_ms = started.elapsed().as_millis() as u64;
+            match resp.bytes().await {
+                Ok(body) => serde_json::json!({
+                    "ok": (200..300).contains(&status), "status": status,
+                    "headersMs": headers_ms, "totalMs": started.elapsed().as_millis() as u64,
+                    "bytes": body.len(),
+                }),
+                Err(_) => serde_json::json!({
+                    "ok": false, "status": status, "headersMs": headers_ms,
+                    "error": "The page started loading but did not finish",
+                }),
+            }
+        }
+        Err(e) => {
+            let kind = crate::api::vtop::vtop_errors::map_reqwest_error(e);
+            serde_json::json!({ "ok": false, "error": kind.message(), "type": kind.error_type() })
+        }
+    };
+    result.to_string()
 }
 
 pub async fn fetch_attendance(

@@ -44,6 +44,44 @@ pub(crate) async fn read_body(response: reqwest::Response) -> VtopResult<String>
     Ok(text)
 }
 
+/// Sends a READ request, trying again (with a short, jittered backoff) when the
+/// failure is the network's or VTOP's gateway's rather than an answer: a
+/// connect/DNS/timeout error, or a 502/503/504. The number of extra tries is the
+/// app's "read retries" setting (default 1, 0 turns it off).
+///
+/// Only the shared read helpers go through here. Login, OTP and every write
+/// (outing forms, uploads) call `.send()` themselves and are never repeated:
+/// a second credentials POST can mean a second OTP email, a second form
+/// submission a duplicate booking.
+async fn send_with_retry(
+    build: impl Fn() -> reqwest::RequestBuilder,
+) -> VtopResult<reqwest::Response> {
+    let tries = crate::api::tuning::read_retries();
+    let mut attempt = 0u32;
+    loop {
+        crate::api::tuning::note_request();
+        match build().send().await {
+            Ok(r) => {
+                if attempt < tries && crate::api::tuning::is_gateway_status(r.status().as_u16()) {
+                    attempt += 1;
+                    crate::api::tuning::backoff(attempt).await;
+                    continue;
+                }
+                return Ok(r);
+            }
+            Err(e) => {
+                let mapped = map_reqwest_error(e);
+                if attempt < tries && crate::api::tuning::is_transient(&mapped) {
+                    attempt += 1;
+                    crate::api::tuning::backoff(attempt).await;
+                    continue;
+                }
+                return Err(mapped);
+            }
+        }
+    }
+}
+
 impl VtopClient {
     /// Retrieves the current session's cookies as a byte vector.
     ///
@@ -112,13 +150,7 @@ impl VtopClient {
         url: impl reqwest::IntoUrl + Clone,
         body: String,
     ) -> VtopResult<reqwest::Response> {
-        let response = self
-            .client
-            .post(url)
-            .body(body)
-            .send()
-            .await
-            .map_err(map_reqwest_error)?;
+        let response = send_with_retry(|| self.client.post(url.clone()).body(body.clone())).await?;
 
         self.session.check_session_expiration(&response)?;
         Ok(response)
@@ -145,13 +177,8 @@ impl VtopClient {
             .get_csrf_token()
             .ok_or(VtopError::SessionExpired)?;
 
-        let response = self
-            .client
-            .post(url)
-            .multipart(build_form(&csrf))
-            .send()
-            .await
-            .map_err(map_reqwest_error)?;
+        let response =
+            send_with_retry(|| self.client.post(url.clone()).multipart(build_form(&csrf))).await?;
 
         self.session.check_session_expiration(&response)?;
         Ok(response)
@@ -163,12 +190,7 @@ impl VtopClient {
         &mut self,
         url: impl reqwest::IntoUrl + Clone,
     ) -> VtopResult<reqwest::Response> {
-        let response = self
-            .client
-            .get(url)
-            .send()
-            .await
-            .map_err(map_reqwest_error)?;
+        let response = send_with_retry(|| self.client.get(url.clone())).await?;
 
         self.session.check_session_expiration(&response)?;
         Ok(response)

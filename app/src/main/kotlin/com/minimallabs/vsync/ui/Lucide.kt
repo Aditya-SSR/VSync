@@ -1,51 +1,87 @@
 package com.minimallabs.vsync.ui
 
-import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AddCircle
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EditCalendar
+import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MarkEmailRead
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PanTool
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.composables.icons.lucide.R as L
 
-/** Lucide icons (the set the Flutter app used), from com.composables:icons-lucide. */
+/**
+ * The app's icon names (they began as Lucide), now Material Icons Rounded: the glyph style Pixel
+ * uses. Plain vals, so they work in any context.
+ */
 object Lucide {
-    private val v: @Composable (Int) -> ImageVector = { ImageVector.vectorResource(it) }
-
-    val House @Composable get() = v(L.drawable.lucide_ic_house)
-    val CalendarDays @Composable get() = v(L.drawable.lucide_ic_calendar_days)
-    val BookOpen @Composable get() = v(L.drawable.lucide_ic_book_open)
-    val UserRound @Composable get() = v(L.drawable.lucide_ic_user_round)
-    val ClipboardCheck @Composable get() = v(L.drawable.lucide_ic_clipboard_check)
-    val ListChecks @Composable get() = v(L.drawable.lucide_ic_list_checks)
-    val CalendarClock @Composable get() = v(L.drawable.lucide_ic_calendar_clock)
-    val BookText @Composable get() = v(L.drawable.lucide_ic_book_text)
-    val CalendarRange @Composable get() = v(L.drawable.lucide_ic_calendar_range)
-    val GraduationCap @Composable get() = v(L.drawable.lucide_ic_graduation_cap)
-    val Fingerprint @Composable get() = v(L.drawable.lucide_ic_fingerprint_pattern)
-    val FileUp @Composable get() = v(L.drawable.lucide_ic_file_up)
-    val PlaneTakeoff @Composable get() = v(L.drawable.lucide_ic_plane_takeoff)
-    val Users @Composable get() = v(L.drawable.lucide_ic_users)
-    val Globe @Composable get() = v(L.drawable.lucide_ic_globe)
-    val Ellipsis @Composable get() = v(L.drawable.lucide_ic_ellipsis)
-    val KeyRound @Composable get() = v(L.drawable.lucide_ic_key_round)
-    val Moon @Composable get() = v(L.drawable.lucide_ic_moon)
-    val Palette @Composable get() = v(L.drawable.lucide_ic_palette)
-    val RefreshCw @Composable get() = v(L.drawable.lucide_ic_refresh_cw)
-    val MailCheck @Composable get() = v(L.drawable.lucide_ic_mail_check)
-    val ShieldCheck @Composable get() = v(L.drawable.lucide_ic_shield_check)
-    val LogOut @Composable get() = v(L.drawable.lucide_ic_log_out)
-    val ChevronRight @Composable get() = v(L.drawable.lucide_ic_chevron_right)
-    val ChevronLeft @Composable get() = v(L.drawable.lucide_ic_chevron_left)
-    val ArrowLeft @Composable get() = v(L.drawable.lucide_ic_arrow_left)
-    val Clock @Composable get() = v(L.drawable.lucide_ic_clock)
-    val Coffee @Composable get() = v(L.drawable.lucide_ic_coffee)
-    val CirclePlus @Composable get() = v(L.drawable.lucide_ic_circle_plus)
-    val Pencil @Composable get() = v(L.drawable.lucide_ic_pencil)
-    val CalendarX @Composable get() = v(L.drawable.lucide_ic_calendar_x)
-    val Calculator @Composable get() = v(L.drawable.lucide_ic_calculator)
-    val Wallet @Composable get() = v(L.drawable.lucide_ic_wallet)
-    val Rocket @Composable get() = v(L.drawable.lucide_ic_rocket)
-    val Trash @Composable get() = v(L.drawable.lucide_ic_trash_2)
-    val Upload @Composable get() = v(L.drawable.lucide_ic_upload)
-    val Hand @Composable get() = v(L.drawable.lucide_ic_hand)
-    val Info @Composable get() = v(L.drawable.lucide_ic_info)
-    val Code @Composable get() = v(L.drawable.lucide_ic_code)
+    val House: ImageVector get() = Icons.Rounded.Home
+    val CalendarDays: ImageVector get() = Icons.Rounded.CalendarMonth
+    val BookOpen: ImageVector get() = Icons.Rounded.School
+    val UserRound: ImageVector get() = Icons.Rounded.Person
+    val ClipboardCheck: ImageVector get() = Icons.AutoMirrored.Rounded.FactCheck
+    val ListChecks: ImageVector get() = Icons.Rounded.Checklist
+    val CalendarClock: ImageVector get() = Icons.Rounded.EditCalendar
+    val BookText: ImageVector get() = Icons.AutoMirrored.Rounded.MenuBook
+    val CalendarRange: ImageVector get() = Icons.Rounded.DateRange
+    val GraduationCap: ImageVector get() = Icons.Rounded.School
+    val Fingerprint: ImageVector get() = Icons.Rounded.Fingerprint
+    val FileUp: ImageVector get() = Icons.Rounded.UploadFile
+    val PlaneTakeoff: ImageVector get() = Icons.Rounded.FlightTakeoff
+    val Users: ImageVector get() = Icons.Rounded.Groups
+    val Globe: ImageVector get() = Icons.Rounded.Language
+    val Ellipsis: ImageVector get() = Icons.Rounded.MoreHoriz
+    val KeyRound: ImageVector get() = Icons.Rounded.Key
+    val Moon: ImageVector get() = Icons.Rounded.DarkMode
+    val Palette: ImageVector get() = Icons.Rounded.Palette
+    val RefreshCw: ImageVector get() = Icons.Rounded.Sync
+    val MailCheck: ImageVector get() = Icons.Rounded.MarkEmailRead
+    val ShieldCheck: ImageVector get() = Icons.Rounded.VerifiedUser
+    val LogOut: ImageVector get() = Icons.AutoMirrored.Rounded.Logout
+    val ChevronRight: ImageVector get() = Icons.AutoMirrored.Rounded.KeyboardArrowRight
+    val ChevronLeft: ImageVector get() = Icons.AutoMirrored.Rounded.KeyboardArrowLeft
+    val ArrowLeft: ImageVector get() = Icons.AutoMirrored.Rounded.ArrowBack
+    val Clock: ImageVector get() = Icons.Rounded.Schedule
+    val Coffee: ImageVector get() = Icons.Rounded.Coffee
+    val CirclePlus: ImageVector get() = Icons.Rounded.AddCircle
+    val Pencil: ImageVector get() = Icons.Rounded.Edit
+    val CalendarX: ImageVector get() = Icons.Rounded.EventBusy
+    val Calculator: ImageVector get() = Icons.Rounded.Calculate
+    val Wallet: ImageVector get() = Icons.Rounded.AccountBalanceWallet
+    val Rocket: ImageVector get() = Icons.Rounded.RocketLaunch
+    val Trash: ImageVector get() = Icons.Rounded.Delete
+    val Upload: ImageVector get() = Icons.Rounded.UploadFile
+    val Hand: ImageVector get() = Icons.Rounded.PanTool
+    val Info: ImageVector get() = Icons.Rounded.Info
+    val Code: ImageVector get() = Icons.Rounded.Code
 }

@@ -17,8 +17,7 @@ fn is_login_path(path: &str) -> bool {
     path == "/vtop/login" || path.starts_with("/vtop/login/")
 }
 
-#[derive(Debug)]
-
+#[derive(Debug, Clone)]
 pub struct SessionManager {
     csrf_token: Option<String>,
     #[cfg(not(target_arch = "wasm32"))]

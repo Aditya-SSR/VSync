@@ -1,8 +1,15 @@
 package com.minimallabs.vsync.feature.auth
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -82,6 +89,9 @@ import com.minimallabs.vsync.feature.calendar.CalendarRepo
 import com.minimallabs.vsync.ui.Detail
 import com.minimallabs.vsync.ui.ErrorLine
 import com.minimallabs.vsync.ui.GlassKind
+import com.minimallabs.vsync.ui.Blob
+import com.minimallabs.vsync.ui.BreathingBlob
+import com.minimallabs.vsync.ui.segmentShape
 import com.minimallabs.vsync.ui.GlassRoot
 import com.minimallabs.vsync.ui.GroupShape
 import com.minimallabs.vsync.ui.Hairline
@@ -103,9 +113,10 @@ object AuthRepo {
         return AppJson.decodeFromString<SemesterData>(text).semesters
     }
 
-    suspend fun fetchAll(username: String, password: String, semSubId: String, maxRetries: Int = 2): UserData {
+    /** [skipGrades]: leave out the grade-history page (a data-saving refresh); the caller keeps the copy it has. */
+    suspend fun fetchAll(username: String, password: String, semSubId: String, maxRetries: Int = 2, skipGrades: Boolean = false): UserData {
         if (semSubId.isEmpty()) throw UserMessage("Semester ID is missing. Please logout and login again.")
-        val text = App.session.execute(username, password, maxRetries) { it.text("all_data", semSubId) }
+        val text = App.session.execute(username, password, maxRetries) { it.text("all_data", semSubId, if (skipGrades) "1" else "0") }
         return try {
             AppJson.decodeFromString<UserData>(text)
         } catch (_: Exception) {
@@ -231,6 +242,7 @@ private fun InsetField(
 
 // ------------------------------------------------------------------ login flow
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoginScreen() {
     val scope = rememberCoroutineScope()
@@ -264,7 +276,7 @@ fun LoginScreen() {
     fun submit() {
         if (busy) return
         val reg = username.trim().uppercase()
-        if (reg.isEmpty() || password.isEmpty()) { error = "Enter your registration number and password."; return }
+        if (reg.isEmpty() || password.isEmpty()) { error = "Enter your username and password."; return }
         error = null
         if (DemoMode.isDemoCredentials(reg, password)) {
             runCatching {
@@ -297,30 +309,35 @@ fun LoginScreen() {
             Crossfade(list == null, label = "login") { credentialsStep ->
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (credentialsStep) {
-                        Spacer(Modifier.height(56.dp))
-                        Box(Modifier.size(76.dp).glass(RoundedCornerShape(24.dp), GlassKind.Control), contentAlignment = Alignment.Center) { Logo(38.dp) }
-                        Spacer(Modifier.height(6.dp))
-                        Text("Sign in", style = MaterialTheme.typography.displaySmall)
-                        Detail("Use your VTOP registration number and password.")
+                        Spacer(Modifier.height(48.dp))
+                        BreathingBlob(Blob.Cookie, Blob.Sunny, size = 92.dp, container = MaterialTheme.colorScheme.primaryContainer) {
+                            Logo(44.dp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text("Welcome back", style = MaterialTheme.typography.displaySmall)
+                        Detail("Use your VTOP username and password.")
                         Spacer(Modifier.height(6.dp))
                         // One autofill context: password managers fill both together.
-                        Column(Modifier.fillMaxWidth().glass(GroupShape).clip(GroupShape)) {
-                            InsetField(
-                                "Reg. no.", username, { username = it }, enabled = !busy, placeholder = "25BCE1234",
-                                modifier = Modifier.semantics { contentType = ContentType.Username },
-                                keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
-                            )
-                            Hairline(Modifier.padding(start = 18.dp))
-                            InsetField(
-                                "Password", password, { password = it }, enabled = !busy, secret = !show, placeholder = "Required",
-                                modifier = Modifier.semantics { contentType = ContentType.Password },
-                                keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                                actions = KeyboardActions(onDone = { submit() }),
-                                trailing = {
-                                    Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Show password",
-                                        Modifier.size(40.dp).clip(CircleShape).clickable { show = !show }.padding(9.dp), tint = LocalTones.current.secondaryLabel)
-                                },
-                            )
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Box(Modifier.fillMaxWidth().clip(segmentShape(0, 2)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                                InsetField(
+                                    "Username", username, { username = it }, enabled = !busy, placeholder = "25BCE1234",
+                                    modifier = Modifier.semantics { contentType = ContentType.Username },
+                                    keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                                )
+                            }
+                            Box(Modifier.fillMaxWidth().clip(segmentShape(1, 2)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                                InsetField(
+                                    "Password", password, { password = it }, enabled = !busy, secret = !show, placeholder = "Required",
+                                    modifier = Modifier.semantics { contentType = ContentType.Password },
+                                    keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                                    actions = KeyboardActions(onDone = { submit() }),
+                                    trailing = {
+                                        Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Show password",
+                                            Modifier.size(40.dp).clip(CircleShape).clickable { show = !show }.padding(9.dp), tint = LocalTones.current.secondaryLabel)
+                                    },
+                                )
+                            }
                         }
                         error?.let { ErrorLine(it) }
                         Spacer(Modifier.height(4.dp))
@@ -337,8 +354,8 @@ fun LoginScreen() {
                         error?.let { ErrorLine(it) }
                         if (busy) {
                             Spacer(Modifier.height(12.dp))
-                            LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape), trackColor = LocalTones.current.fill)
-                            Detail(status)
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { androidx.compose.material3.LoadingIndicator(Modifier.size(56.dp)) }
+                            Detail(status, Modifier.align(Alignment.CenterHorizontally))
                         } else {
                             SemesterYearList(list ?: emptyList(), null) { finishLogin(it) }
                             TextAction("Use a different account", Modifier.align(Alignment.CenterHorizontally)) { semesters = null; App.session.resetClient() }
@@ -369,9 +386,9 @@ private fun CodeBoxes(code: String, enabled: Boolean, onChange: (String) -> Unit
                     val ch = code.getOrNull(i)?.toString() ?: ""
                     val focus = i == code.length
                     Box(
-                        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(14.dp))
-                            .background(LocalTones.current.fill)
-                            .let { if (focus) it.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)) else it },
+                        Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(16.dp))
+                            .background(if (focus) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .let { if (focus) it.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else it },
                         contentAlignment = Alignment.Center,
                     ) { Text(ch, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = Inter, fontSize = 24.sp)) }
                 }
@@ -415,37 +432,77 @@ fun OtpOverlay(dockActive: Boolean = false, bottomInset: androidx.compose.ui.uni
             Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 5.dp).clip(CircleShape).background(LocalTones.current.tertiaryLabel))
             if (c.isSucceeded) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(64.dp).clip(CircleShape).background(LocalStatus.current.success.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Check, null, Modifier.size(36.dp), tint = LocalStatus.current.success)
-                    }
+                    com.minimallabs.vsync.ui.AnimatedTick(size = 96.dp, container = LocalStatus.current.successContainer, tint = LocalStatus.current.success)
                     Spacer(Modifier.height(12.dp))
                     Text("OTP fetched successfully", style = MaterialTheme.typography.titleMedium)
                     Detail("Signing you in")
                 }
                 return@Column
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Verification", style = MaterialTheme.typography.headlineSmall)
-                    Detail(c.message.ifBlank { "Enter the OTP sent to your registered email." })
+            // Auto-fetch on: the student only watches. The boxes appear only if it fails (or is off).
+            val autoOn = remember { GmailOtpStore.isReady() }
+            val fetching = autoOn && c.remainingSeconds > 0 &&
+                (c.autoPhase == null || c.autoPhase == OtpAutoPhase.Fetching || c.autoPhase == OtpAutoPhase.Verifying)
+            AnimatedContent(fetching, label = "otp-mode", transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(140)) }) { auto ->
+                if (auto) FetchingPanel(c) else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Enter the code", style = MaterialTheme.typography.headlineSmall)
+                            Detail(
+                                when {
+                                    c.autoPhase == OtpAutoPhase.Failed -> (c.autoStatus ?: "Could not fetch the code automatically.") + " Type the code from your email."
+                                    else -> c.message.ifBlank { "Enter the OTP sent to your registered email." }
+                                },
+                            )
+                        }
+                        Icon(Icons.Rounded.KeyboardArrowDown, "Minimise", Modifier.size(36.dp).clip(CircleShape).clickable { OtpPrompt.minimize() }.padding(6.dp))
+                    }
+                    CodeBoxes(code, !c.isBusy, { code = it; if (it.length == 6) OtpPrompt.submit(it) }) { OtpPrompt.submit(code) }
+                    c.errorMessage?.let { ErrorLine(it) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SecondaryButton(if (c.remainingSeconds > 0) "Resend in ${OtpChallenge.formatSeconds(c.remainingSeconds)}" else "Resend", Modifier.weight(1f), enabled = c.canResend) { OtpPrompt.resend() }
+                        PrimaryButton("Verify", Modifier.weight(1f), busy = c.activity == OtpActivity.Submitting) { OtpPrompt.submit(code) }
+                    }
                 }
-                Icon(Icons.Rounded.KeyboardArrowDown, "Minimise", Modifier.size(36.dp).clip(CircleShape).clickable { OtpPrompt.minimize() }.padding(6.dp))
-            }
-            CodeBoxes(code, !c.isBusy, { code = it; if (it.length == 6) OtpPrompt.submit(it) }) { OtpPrompt.submit(code) }
-            when (c.autoPhase) {
-                OtpAutoPhase.Fetching -> AutoRow("Fetching OTP automatically...")
-                OtpAutoPhase.Verifying -> AutoRow("OTP fetched. Verifying...")
-                OtpAutoPhase.Failed -> Detail(c.autoStatus ?: "Could not fetch the code automatically.")
-                OtpAutoPhase.NotEnabled -> Detail("Automatic OTP fetching is not enabled.")
-                else -> {}
-            }
-            c.errorMessage?.let { ErrorLine(it) }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton(if (c.remainingSeconds > 0) "Resend in ${c.remainingSeconds}s" else "Resend", Modifier.weight(1f), enabled = c.canResend) { OtpPrompt.resend() }
-                PrimaryButton("Verify", Modifier.weight(1f), busy = c.activity == OtpActivity.Submitting) { OtpPrompt.submit(code) }
             }
             TextAction("Cancel sign-in", Modifier.align(Alignment.CenterHorizontally), color = LocalTones.current.secondaryLabel) { OtpPrompt.cancel() }
         }
+    }
+}
+
+/** The "we are reading your OTP" state: a breathing blob, a wavy bar and the time left. No typing. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FetchingPanel(c: OtpChallenge) {
+    val scheme = MaterialTheme.colorScheme
+    val verifying = c.autoPhase == OtpAutoPhase.Verifying || c.activity == OtpActivity.Submitting
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth()) {
+            Icon(
+                Icons.Rounded.KeyboardArrowDown, "Minimise",
+                Modifier.align(Alignment.TopEnd).size(36.dp).clip(CircleShape).clickable { OtpPrompt.minimize() }.padding(6.dp),
+            )
+            com.minimallabs.vsync.ui.BreathingBlob(
+                com.minimallabs.vsync.ui.Blob.Cookie12, com.minimallabs.vsync.ui.Blob.Clover,
+                Modifier.align(Alignment.Center), size = 116.dp, container = scheme.primaryContainer, millis = 2600,
+            ) {
+                Icon(Icons.Rounded.MarkEmailRead, null, Modifier.size(44.dp), tint = scheme.onPrimaryContainer)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        AnimatedContent(verifying, label = "otp-title", transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }) { v ->
+            Text(if (v) "Got it. Signing you in" else "Fetching your OTP", style = MaterialTheme.typography.headlineSmall)
+        }
+        Spacer(Modifier.height(4.dp))
+        Detail(
+            if (verifying) "Entering the code for you." else "Reading the code VTOP just emailed you, from your Gmail. You do not need to type anything.",
+            Modifier.padding(horizontal = 12.dp), center = true,
+        )
+        Spacer(Modifier.height(18.dp))
+        androidx.compose.material3.LinearWavyProgressIndicator(Modifier.fillMaxWidth(0.62f))
+        Spacer(Modifier.height(12.dp))
+        Detail("Waiting up to ${OtpChallenge.formatSeconds(c.remainingSeconds)}")
+        c.errorMessage?.let { Spacer(Modifier.height(8.dp)); ErrorLine(it) }
     }
 }
 

@@ -1,8 +1,27 @@
 package com.minimallabs.vsync.feature.dock
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,19 +35,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.automirrored.outlined.EventNote
-import androidx.compose.material.icons.outlined.Fingerprint
-import androidx.compose.material.icons.outlined.FlightTakeoff
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material.icons.outlined.VpnKey
-import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.automirrored.rounded.EventNote
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,9 +87,10 @@ import com.minimallabs.vsync.feature.auth.OtpPrompt
 import com.minimallabs.vsync.feature.calendar.CalendarPage
 import com.minimallabs.vsync.feature.da.DigitalAssignmentPage
 import com.minimallabs.vsync.feature.outing.OutingPage
-import com.minimallabs.vsync.ui.GlassKind
+import com.minimallabs.vsync.ui.Blob
+import com.minimallabs.vsync.ui.BlobCycle
 import com.minimallabs.vsync.ui.LocalNav
-import com.minimallabs.vsync.ui.glass
+import com.minimallabs.vsync.ui.shape
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,17 +103,45 @@ class DockShortcut(val id: String, val label: String, val icon: ImageVector, val
 
 object DockShortcuts {
     val all = listOf(
-        DockShortcut("attendance", "Attendance", Icons.AutoMirrored.Outlined.FactCheck) { AttendancePage() },
-        DockShortcut("marks", "Marks", Icons.Outlined.Checklist) { MarksPage() },
-        DockShortcut("exams", "Exam Schedule", Icons.AutoMirrored.Outlined.EventNote) { ExamSchedulePage() },
-        DockShortcut("calendar", "Academic Calendar", Icons.Outlined.CalendarMonth) { CalendarPage() },
-        DockShortcut("grades", "Grades", Icons.Outlined.School) { GradesPage() },
-        DockShortcut("biometric", "Biometric Log", Icons.Outlined.Fingerprint) { BiometricPage() },
-        DockShortcut("assignments", "Digital Assignments", Icons.Outlined.UploadFile) { DigitalAssignmentPage() },
-        DockShortcut("outing", "Outing", Icons.Outlined.FlightTakeoff) { OutingPage() },
-        DockShortcut("faculty", "Faculty Info", Icons.Outlined.Groups) { FacultyPage() },
+        DockShortcut("attendance", "Attendance", Icons.AutoMirrored.Rounded.FactCheck) { AttendancePage() },
+        DockShortcut("marks", "Marks", Icons.Rounded.Checklist) { MarksPage() },
+        DockShortcut("exams", "Exam Schedule", Icons.AutoMirrored.Rounded.EventNote) { ExamSchedulePage() },
+        DockShortcut("calendar", "Academic Calendar", Icons.Rounded.CalendarMonth) { CalendarPage() },
+        DockShortcut("grades", "Grades", Icons.Rounded.School) { GradesPage() },
+        DockShortcut("biometric", "Biometric Log", Icons.Rounded.Fingerprint) { BiometricPage() },
+        DockShortcut("assignments", "Digital Assignments", Icons.Rounded.UploadFile) { DigitalAssignmentPage() },
+        DockShortcut("outing", "Outing", Icons.Rounded.FlightTakeoff) { OutingPage() },
+        DockShortcut("faculty", "Faculty Info", Icons.Rounded.Groups) { FacultyPage() },
     )
     fun byId(id: String) = all.firstOrNull { it.id == id } // never rename an id: they are saved
+}
+
+/** A place a quick tap can take you: one of the four tabs or any page in [DockShortcuts]. */
+class QuickDest(val id: String, val label: String, val icon: ImageVector)
+
+object QuickTaps {
+    val none = QuickDest("none", "Just open the menu", Icons.Rounded.AutoAwesome)
+    val tabs = listOf(
+        QuickDest("tab:0", "For You", Icons.Rounded.Home),
+        QuickDest("tab:1", "Timetable", Icons.Rounded.CalendarMonth),
+        QuickDest("tab:2", "Academics", Icons.Rounded.School),
+        QuickDest("tab:3", "Account", Icons.Rounded.Person),
+    )
+    val all: List<QuickDest> get() = listOf(none) + tabs + DockShortcuts.all.map { QuickDest(it.id, it.label, it.icon) }
+    fun valid(id: String) = all.any { it.id == id }
+    fun label(id: String) = all.firstOrNull { it.id == id }?.label ?: none.label
+
+    /** Takes the app to [id] from anywhere. False when there is nothing to open. */
+    fun open(nav: com.minimallabs.vsync.ui.Nav, id: String): Boolean {
+        if (id.startsWith("tab:")) {
+            val tab = id.removePrefix("tab:").toIntOrNull() ?: return false
+            nav.popToRoot(); Tabs.index = tab
+            return true
+        }
+        val s = DockShortcuts.byId(id) ?: return false
+        nav.popToRoot(); Tabs.index = 2; nav.push(s.page)
+        return true
+    }
 }
 
 /** Thumb Dock settings (SharedPreferences, same keys as the Flutter app). */
@@ -106,17 +155,27 @@ object DockSettings {
     var y by mutableStateOf(0.55f); private set
     var shortcuts by mutableStateOf(defaults); private set
 
+    /** Where a double tap and a triple tap on the handle go (a [QuickTaps] id; "none" = open the menu as usual). */
+    var doubleTap by mutableStateOf("tab:1"); private set
+    var tripleTap by mutableStateOf("attendance"); private set
+
+    fun chooseDoubleTap(id: String) { doubleTap = id; save() }
+    fun chooseTripleTap(id: String) { tripleTap = id; save() }
+
     fun load() {
         val sp = App.store.sp
         enabled = sp.getBoolean("thumb_dock_enabled_v1", false)
         rightSide = sp.getBoolean("thumb_dock_right_v1", true)
         y = sp.getFloat("thumb_dock_y_v1", 0.55f).coerceIn(0f, 1f)
         shortcuts = normalise(sp.getString("thumb_dock_shortcuts_v1", null)?.split(',')?.filter { it.isNotBlank() } ?: defaults)
+        doubleTap = sp.getString("thumb_dock_double_v1", null)?.takeIf { QuickTaps.valid(it) } ?: "tab:1"
+        tripleTap = sp.getString("thumb_dock_triple_v1", null)?.takeIf { QuickTaps.valid(it) } ?: "attendance"
     }
 
     private fun save() = App.store.sp.edit()
         .putBoolean("thumb_dock_enabled_v1", enabled).putBoolean("thumb_dock_right_v1", rightSide)
-        .putFloat("thumb_dock_y_v1", y).putString("thumb_dock_shortcuts_v1", shortcuts.joinToString(",")).apply()
+        .putFloat("thumb_dock_y_v1", y).putString("thumb_dock_shortcuts_v1", shortcuts.joinToString(","))
+        .putString("thumb_dock_double_v1", doubleTap).putString("thumb_dock_triple_v1", tripleTap).apply()
 
     fun normalise(ids: List<String>): List<String> {
         val out = ArrayList(locked)
@@ -176,7 +235,7 @@ private class MainItem(val id: String, val label: String, val icon: ImageVector,
 /**
  * The Thumb Dock: a handle on a screen edge.
  *  - Hold and slide onto a page, let go to open it. Sliding onto Academics unfolds its shortcuts.
- *  - Tap: the menu stays open for a tap.
+ *  - Tap: the menu stays open for a tap. Double tap and triple tap jump straight to a page chosen in settings.
  *  - Drag the handle to move it; it settles on the nearer edge.
  * A pending OTP adds a key item, and the handle shows its countdown.
  */
@@ -191,11 +250,11 @@ fun ThumbDock() {
     val otpPending = otp.isActive && !otp.isSucceeded
 
     val mains = buildList {
-        if (otpPending) add(MainItem("otp", "Enter OTP", Icons.Outlined.VpnKey, null))
-        add(MainItem("home", "For You", Icons.Outlined.AutoAwesome, 0))
-        add(MainItem("timetable", "Timetable", Icons.Outlined.Schedule, 1))
-        add(MainItem("academics", "Academics", Icons.Outlined.School, 2))
-        add(MainItem("account", "Account", Icons.Outlined.Person, 3))
+        if (otpPending) add(MainItem("otp", "Enter OTP", Icons.Rounded.VpnKey, null))
+        add(MainItem("home", "For You", Icons.Rounded.Home, 0))
+        add(MainItem("timetable", "Timetable", Icons.Rounded.CalendarMonth, 1))
+        add(MainItem("academics", "Academics", Icons.Rounded.School, 2))
+        add(MainItem("account", "Account", Icons.Rounded.Person, 3))
     }
     val academicsIndex = mains.indexOfFirst { it.id == "academics" }
     val shortcuts = DockSettings.shortcuts.mapNotNull { DockShortcuts.byId(it) }
@@ -207,6 +266,9 @@ fun ThumbDock() {
     var dragPos by remember { mutableStateOf<Offset?>(null) }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(open) { progress.animateTo(if (open) 1f else 0f, spring(dampingRatio = 0.78f, stiffness = 520f)) }
+    // The Academics shortcuts fan out of the Academics bubble on their own spring.
+    val subT = remember { Animatable(0f) }
+    LaunchedEffect(expanded) { subT.animateTo(if (expanded) 1f else 0f, spring(dampingRatio = 0.75f, stiffness = 480f)) }
 
     fun close() { open = false; holdMode = false; expanded = false; hover = null }
 
@@ -253,13 +315,57 @@ fun ThumbDock() {
             )
             val t = progress.value
             val handleOrigin = Offset(if (right) w else 0f, handleY)
+            val railColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f)
+            // A tonal rail behind the column of bubbles; it grows out of the handle.
+            run {
+                val railW = layout.item + 16 * px
+                val railTop = layout.columnTop - 10 * px
+                val railH = layout.columnHeight + 20 * px
+                val railShape = RoundedCornerShape(34.dp)
+                Box(
+                    Modifier.offset { IntOffset((layout.columnX - railW / 2).roundToInt(), railTop.roundToInt()) }
+                        .size(with(density) { railW.toDp() }, with(density) { railH.toDp() })
+                        .graphicsLayer {
+                            alpha = t; scaleX = 0.5f + 0.5f * t; scaleY = 0.5f + 0.5f * t
+                            transformOrigin = TransformOrigin(if (right) 1f else 0f, ((handleY - railTop) / railH).coerceIn(0f, 1f))
+                        }
+                        .shadow(8.dp, railShape).background(railColor, railShape),
+                )
+            }
             mains.forEachIndexed { i, item ->
                 val c = layout.main(i)
-                val pos = Offset(handleOrigin.x + (c.x - handleOrigin.x) * t, handleOrigin.y + (c.y - handleOrigin.y) * t)
-                DockBubble(item.icon, item.label, hover == Hit.Main(i), pos, layout.item, t, labelOnLeft = right, showLabel = hover == Hit.Main(i))
+                val ti = stag(t, i)
+                val pos = Offset(handleOrigin.x + (c.x - handleOrigin.x) * ti, handleOrigin.y + (c.y - handleOrigin.y) * ti)
+                DockBubble(item.icon, item.label, hover == Hit.Main(i), pos, layout.item, ti, labelOnLeft = right, showLabel = hover == Hit.Main(i), index = i, emphasis = item.id == "otp")
             }
-            if (expanded) shortcuts.forEachIndexed { j, s ->
-                DockBubble(s.icon, s.label, hover == Hit.Sub(j), layout.sub(j), layout.sub, t, labelOnLeft = false, showLabel = hover == Hit.Sub(j), above = true)
+            if (subT.value > 0.01f && academicsIndex >= 0 && shortcuts.isNotEmpty()) {
+                val from = layout.main(academicsIndex)
+                val inwardSign = if (right) -1f else 1f
+                // A second rail along the row of Academics shortcuts.
+                run {
+                    val st = subT.value
+                    val reach = layout.item / 2 + layout.subLead + layout.sub / 2 + (shortcuts.size - 1) * (layout.sub + layout.subGap) + layout.sub / 2 + 7 * px
+                    val railH = layout.sub + 14 * px
+                    val startX = layout.columnX
+                    val endX = layout.columnX + inwardSign * reach
+                    val left = minOf(startX, endX)
+                    val railShape = RoundedCornerShape(30.dp)
+                    Box(
+                        Modifier.offset { IntOffset(left.roundToInt(), (from.y - railH / 2).roundToInt()) }
+                            .size(with(density) { abs(endX - startX).toDp() }, with(density) { railH.toDp() })
+                            .graphicsLayer {
+                                alpha = st; scaleX = 0.4f + 0.6f * st
+                                transformOrigin = TransformOrigin(if (right) 1f else 0f, 0.5f)
+                            }
+                            .shadow(6.dp, railShape).background(railColor, railShape),
+                    )
+                }
+                shortcuts.forEachIndexed { j, s ->
+                    val to = layout.sub(j)
+                    val tj = stag(subT.value, j)
+                    val pos = Offset(from.x + (to.x - from.x) * tj, from.y + (to.y - from.y) * tj)
+                    DockBubble(s.icon, s.label, hover == Hit.Sub(j), pos, layout.sub, tj, labelOnLeft = false, showLabel = hover == Hit.Sub(j), above = true, index = j + 2)
+                }
             }
         }
 
@@ -270,21 +376,26 @@ fun ThumbDock() {
         val tabHpx = with(density) { tabH.toPx() }
         val shown = dragPos ?: Offset(if (right) w - tabWpx / 2 else tabWpx / 2, handleY)
         var handleOrigin by remember { mutableStateOf(Offset.Zero) }
+        var pressed by remember { mutableStateOf(false) }
+        // Quick taps: each tap on the handle lights a dot; after a short pause the count picks the action.
+        var taps by remember { mutableIntStateOf(0) }
+        val tapJob = remember { arrayOfNulls<Job>(1) }
         Box(
             Modifier
                 .offset { IntOffset((shown.x - tabWpx / 2).roundToInt(), (shown.y - tabHpx / 2).roundToInt()) }
                 .size(tabW, tabH)
                 .onGloballyPositioned { handleOrigin = it.boundsInRoot().topLeft }
-                .glass(RoundedCornerShape(if (right) 18.dp else 18.dp), GlassKind.Control)
                 .pointerInput(right, otpPending, mains.size) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        pressed = true
                         val start = down.position
                         var moved = false
                         var held = false
                         var holdJob: Job? = scope.launch {
                             delay(280)
                             held = true
+                            tapJob[0]?.cancel(); taps = 0
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             open = true; holdMode = true; expanded = false; hover = null
                         }
@@ -299,11 +410,13 @@ fun ThumbDock() {
                                 updateHover(root)
                             } else if (!moved && (change.position - start).getDistance() > viewConfiguration.touchSlop) {
                                 moved = true; holdJob?.cancel(); holdJob = null
+                                tapJob[0]?.cancel(); taps = 0
                             }
                             if (moved && !held) dragPos = Offset(root.x, root.y)
                             if (change.positionChange() != Offset.Zero) change.consume()
                         }
                         holdJob?.cancel()
+                        pressed = false
                         val upRoot = handleOrigin + last
                         when {
                             held -> {
@@ -318,45 +431,139 @@ fun ThumbDock() {
                                 DockSettings.setPosition(p.x > w / 2, ((p.y - topInset) / usable))
                             }
                             otpPending -> { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); OtpPrompt.reopen() }
-                            else -> { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); open = true; holdMode = false }
+                            else -> {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                taps = (taps + 1).coerceAtMost(3)
+                                tapJob[0]?.cancel()
+                                tapJob[0] = scope.launch {
+                                    if (taps < 3) delay(260) // a third tap needs no more waiting
+                                    val n = taps; taps = 0
+                                    val dest = when (n) { 2 -> DockSettings.doubleTap; 3 -> DockSettings.tripleTap; else -> "none" }
+                                    if (n >= 2 && QuickTaps.open(nav, dest)) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    else { open = true; holdMode = false }
+                                }
+                            }
                         }
                     }
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (otpPending) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Outlined.VpnKey, "OTP", Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurface)
-                    Text(if (otp.remainingSeconds > 0) OtpChallenge.formatSeconds(otp.remainingSeconds) else "OTP", style = MaterialTheme.typography.labelSmall)
+            // The visual lives in an inner box, so growing it never moves the touch area above.
+            val scheme = MaterialTheme.colorScheme
+            val active = pressed || open
+            val grow by animateFloatAsState(if (active) 1.22f else 1f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "grow")
+            val breathe = rememberInfiniteTransition(label = "breathe")
+            val glow by breathe.animateFloat(0.3f, 0.9f, infiniteRepeatable(tween(2400), RepeatMode.Reverse), label = "glow")
+            // Flush with the screen edge when docked; a full pill while it is being dragged.
+            val shape = when {
+                dragPos != null -> RoundedCornerShape(18.dp)
+                right -> RoundedCornerShape(topStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp, bottomStart = 18.dp)
+                else -> RoundedCornerShape(topStart = 6.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 6.dp)
+            }
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = grow; scaleY = 1f + (grow - 1f) * 0.4f
+                        transformOrigin = TransformOrigin(if (right) 1f else 0f, 0.5f)
+                    }
+                    .shadow(if (active) 10.dp else 4.dp, shape)
+                    .background(if (otpPending) scheme.primaryContainer else scheme.surfaceContainerHighest, shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (otpPending) {
+                    // A tonal key chip with the countdown.
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Rounded.VpnKey, "OTP", Modifier.size(15.dp), tint = scheme.onPrimaryContainer)
+                        Text(
+                            if (otp.remainingSeconds > 0) OtpChallenge.formatSeconds(otp.remainingSeconds) else "OTP",
+                            style = MaterialTheme.typography.labelSmall, color = scheme.onPrimaryContainer,
+                        )
+                    }
+                } else {
+                    // A breathing line on the screen edge, and a small grip of three dots.
+                    Box(
+                        Modifier.align(if (right) Alignment.CenterEnd else Alignment.CenterStart).size(3.dp, 26.dp)
+                            .background(scheme.primary.copy(alpha = glow), CircleShape),
+                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        repeat(3) { i ->
+                            val lit = active || i < taps
+                            val dot by animateColorAsState(if (lit) scheme.primary else scheme.onSurface.copy(alpha = 0.55f), label = "dot")
+                            val size by animateDpAsState(if (i < taps) 6.dp else 4.dp, spring(0.5f, 600f), label = "dotSize")
+                            Box(Modifier.size(size).background(dot, CircleShape))
+                        }
+                    }
                 }
-            } else {
-                Box(Modifier.size(4.dp, 22.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), CircleShape))
             }
         }
     }
 }
 
+/** Each bubble starts a little after the one before it, so the menu fans out instead of popping. */
+private fun stag(t: Float, i: Int) = (t * 1.5f - i * 0.09f).coerceIn(0f, 1f)
+
+/**
+ * One bubble of the open menu: a Pixel blob (a different one per [index]) in a tonal colour. The one
+ * under the finger turns primary, grows on a bouncy spring and tilts a little; its name appears in
+ * a tonal chip beside it.
+ */
 @Composable
-private fun DockBubble(icon: ImageVector, label: String, active: Boolean, center: Offset, sizePx: Float, t: Float, labelOnLeft: Boolean, showLabel: Boolean, above: Boolean = false) {
+private fun DockBubble(
+    icon: ImageVector, label: String, active: Boolean, center: Offset, sizePx: Float, t: Float,
+    labelOnLeft: Boolean, showLabel: Boolean, above: Boolean = false, index: Int = 0, emphasis: Boolean = false,
+) {
     val density = LocalDensity.current
+    val scheme = MaterialTheme.colorScheme
     val sizeDp = with(density) { sizePx.toDp() }
-    val scale = (if (active) 1.12f else 1f) * (0.4f + 0.6f * t)
+    val pop by animateFloatAsState(if (active) 1.22f else 1f, spring(dampingRatio = 0.5f, stiffness = 520f), label = "pop")
+    val tilt by animateFloatAsState(if (active) 10f else 0f, spring(dampingRatio = 0.6f, stiffness = 400f), label = "tilt")
+    val scale = pop * (0.4f + 0.6f * t)
+    val shape = BlobCycle[index % BlobCycle.size].shape()
+    val (bg, fg) = when {
+        active -> scheme.primary to scheme.onPrimary
+        emphasis -> scheme.primaryContainer to scheme.onPrimaryContainer
+        index % 2 == 0 -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        else -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+    }
+    val bgNow by animateColorAsState(bg, label = "bubbleBg")
+    val fgNow by animateColorAsState(fg, label = "bubbleFg")
     Box(
         Modifier.offset { IntOffset((center.x - sizePx / 2).roundToInt(), (center.y - sizePx / 2).roundToInt()) }
-            .size(sizeDp).graphicsLayer { scaleX = scale; scaleY = scale; alpha = t }
-            .glass(CircleShape, GlassKind.Control, tint = if (active) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f) else null),
+            .size(sizeDp).graphicsLayer { scaleX = scale; scaleY = scale; rotationZ = tilt; alpha = t }
+            .shadow(if (active) 10.dp else 4.dp, shape).background(bgNow, shape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, label, Modifier.size(22.dp), tint = if (active) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface)
+        Icon(icon, label, Modifier.size(22.dp).graphicsLayer { rotationZ = -tilt }, tint = fgNow)
     }
-    if (showLabel && t > 0.9f) {
+    if (t > 0.9f) {
+        val chipW = 220.dp
+        val chipH = 38.dp
+        val chipWpx = with(density) { chipW.toPx() }
+        val chipHpx = with(density) { chipH.toPx() }
         val gap = with(density) { 12.dp.toPx() }
-        Text(
-            label, style = MaterialTheme.typography.labelLarge, color = Color.White,
-            modifier = Modifier.offset {
-                if (above) IntOffset((center.x - sizePx).roundToInt(), (center.y - sizePx - gap).roundToInt())
-                else IntOffset(if (labelOnLeft) (center.x - sizePx / 2 - gap - 140 * density.density).roundToInt() else (center.x + sizePx / 2 + gap).roundToInt(), (center.y - 10 * density.density).roundToInt())
-            }.padding(0.dp),
-        )
+        val edge = with(density) { 8.dp.toPx() }
+        // The chip sits in a fixed slot and hugs the bubble from inside it.
+        Box(
+            Modifier.offset {
+                when {
+                    above -> IntOffset(maxOf(center.x - chipWpx / 2, edge).roundToInt(), (center.y - sizePx / 2 - gap - chipHpx).roundToInt())
+                    labelOnLeft -> IntOffset((center.x - sizePx / 2 - gap - chipWpx).roundToInt(), (center.y - chipHpx / 2).roundToInt())
+                    else -> IntOffset((center.x + sizePx / 2 + gap).roundToInt(), (center.y - chipHpx / 2).roundToInt())
+                }
+            }.width(chipW).height(chipH),
+            contentAlignment = if (above) Alignment.Center else if (labelOnLeft) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            AnimatedVisibility(
+                visible = showLabel,
+                enter = fadeIn(tween(120)) + scaleIn(spring(dampingRatio = 0.7f, stiffness = 600f), initialScale = 0.8f),
+                exit = fadeOut(tween(80)),
+            ) {
+                Text(
+                    label, style = MaterialTheme.typography.labelLarge, color = scheme.onSurface,
+                    modifier = Modifier.shadow(6.dp, CircleShape).background(scheme.surfaceContainerHighest, CircleShape)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
     }
 }

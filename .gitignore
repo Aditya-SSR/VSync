@@ -12,3 +12,9 @@ key.properties
 .idea/
 *.iml
 app/src/main/jniLibs/
+
+signing/key.properties
+
+release/
+*.apk
+*.aab

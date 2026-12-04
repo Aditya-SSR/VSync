@@ -167,12 +167,19 @@ class VtopSession(
         }
     }
 
+    /** Forgets the client AND frees its Rust side (connection pool, cookies); an in-flight call keeps its own reference. */
+    private fun dropClient() {
+        val old = client
+        client = null
+        if (old != null) runCatching { old.close() }
+    }
+
     private fun clearIfCurrent(gen: Int): Boolean = synchronized(lock) { clearIfCurrentLocked(gen) }
 
     private fun clearIfCurrentLocked(gen: Int): Boolean {
         if (generation != gen) return false
         initialized = false
-        client = null
+        dropClient()
         currentUsername = null
         currentDigest = null
         sessionCreatedAt = null
@@ -251,7 +258,7 @@ class VtopSession(
     /** Drops the cached session without touching a login already in flight. */
     private fun invalidateSession() = synchronized(lock) {
         if (flight != null) return@synchronized
-        client = null
+        dropClient()
         initialized = false
         sessionCreatedAt = null
         lastActivityAt = null
@@ -269,7 +276,7 @@ class VtopSession(
         otpPending = false
         gate?.completeExceptionally(Exception("Login verification was cancelled. Please try again."))
         generation++
-        client = null
+        dropClient()
         initialized = false
         currentUsername = null
         currentDigest = null

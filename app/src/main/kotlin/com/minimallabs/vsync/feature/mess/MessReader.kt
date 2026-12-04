@@ -30,6 +30,8 @@ data class MessMenu(
     val days: Map<Int, MessDayMenu>,
     val sheetName: String = "",
     val extraSheets: List<MessSheet> = emptyList(),
+    /** Serving hours the sheet itself lists, by meal index (0 breakfast .. 3 dinner), e.g. "7:15 – 9:00 AM". Empty when it lists none. */
+    val timings: Map<Int, String> = emptyMap(),
 ) {
     val sheetNames: List<String> get() = listOf(sheetName.ifEmpty { "Menu" }) + extraSheets.map { it.name }
     fun daysFor(sheet: String?): Map<Int, MessDayMenu> = extraSheets.firstOrNull { it.name == sheet }?.days ?: days
@@ -166,8 +168,93 @@ object MessReader {
         return found.first().second.copy(
             sheetName = found.first().first,
             extraSheets = found.drop(1).map { MessSheet(it.first, it.second.days) },
+            timings = runCatching { timingsOf(book) }.getOrDefault(emptyMap()),
         )
     }
+
+    // ---------------------------------------------------------------- timings
+
+    private val TIME_RANGE = Regex(
+        """(\d{1,2})[:.](\d{2})\s*([ap])?\.?m?\.?\s*(?:-|–|—|to|till|until)\s*(\d{1,2})[:.](\d{2})\s*([ap])?\.?m?\.?""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val MEAL_WORD = Regex("breakfast|brkfast|lunch|snacks?|evening tea|dinner|supper", RegexOption.IGNORE_CASE)
+
+    private fun mealIndexOfWord(word: String): Int? {
+        val w = word.lowercase()
+        return when {
+            w.startsWith("br") -> 0
+            w.startsWith("lunch") -> 1
+            w.startsWith("snack") || w.contains("tea") -> 2
+            w.startsWith("dinner") || w.startsWith("supper") -> 3
+            else -> null
+        }
+    }
+
+    /** Minutes since midnight; a missing am/pm is guessed from the meal (breakfast morning, the rest afternoon or evening). */
+    private fun toMinutes(h: Int, m: Int, ap: String?, meal: Int): Int? {
+        if (h !in 0..23 || m !in 0..59) return null
+        val hour = when {
+            ap != null && ap.equals("p", true) -> (h % 12) + 12
+            ap != null -> h % 12
+            h >= 13 -> h
+            meal == 0 -> if (h == 12) 12 else h
+            meal == 1 -> if (h in 1..6) h + 12 else h
+            else -> if (h in 1..11) h + 12 else h
+        }
+        return hour * 60 + m
+    }
+
+    private fun clock12(minutes: Int): String {
+        val h = minutes / 60
+        val m = minutes % 60
+        return "%d:%02d".format(if (h % 12 == 0) 12 else h % 12, m)
+    }
+
+    private fun suffix(minutes: Int) = if (minutes / 60 >= 12) "PM" else "AM"
+
+    private fun rangeText(meal: Int, r: MatchResult): String? {
+        val g = r.groupValues
+        val a = toMinutes(g[1].toInt(), g[2].toInt(), g[3].ifEmpty { null }, meal) ?: return null
+        val endAp = g[6].ifEmpty { null }
+        // "7:15 - 9:00 PM": the one am/pm written applies to both unless that makes the end come first.
+        var b = toMinutes(g[4].toInt(), g[5].toInt(), endAp, meal) ?: return null
+        val startAp = g[3].ifEmpty { null }
+        var start = a
+        if (startAp == null && endAp != null && start > b) start -= 12 * 60
+        if (b <= start) b += 12 * 60
+        if (b - start !in 15..300) return null
+        return if (suffix(start) == suffix(b)) "${clock12(start)} – ${clock12(b)} ${suffix(b)}"
+        else "${clock12(start)} ${suffix(start)} – ${clock12(b)} ${suffix(b)}"
+    }
+
+    /**
+     * Serving hours written in the workbook, like "Breakfast 7:15 - 9:00 AM" in a heading or a note.
+     * Keyed by meal index; a meal the file does not time is left out.
+     */
+    private fun timingsOf(book: Book): Map<Int, String> {
+        val texts = ArrayList<String>(book.shared)
+        for ((_, target) in book.sheets) {
+            val content = book.file(target) ?: continue
+            runCatching { readSheet(content, book.shared).grid.forEach { row -> texts.addAll(row) } }
+        }
+        val out = LinkedHashMap<Int, String>()
+        for (text in texts) {
+            if (text.length > 600 || text.none { it.isDigit() }) continue
+            for (word in MEAL_WORD.findAll(text)) {
+                val meal = mealIndexOfWord(word.value) ?: continue
+                if (meal in out) continue
+                val tail = text.substring(word.range.last + 1).take(40)
+                val range = TIME_RANGE.find(tail) ?: continue
+                if (range.range.first > 24) continue
+                rangeText(meal, range)?.let { out[meal] = it }
+            }
+        }
+        return out
+    }
+
+    /** [timingsOf] for a saved file (menus imported before timings were read). */
+    fun timingsFrom(bytes: ByteArray): Map<Int, String> = timingsOf(open(bytes))
 
     /** The first sheet as a plain table, for a workbook that does not read as a menu. */
     fun rawGrid(bytes: ByteArray): List<List<String>> {

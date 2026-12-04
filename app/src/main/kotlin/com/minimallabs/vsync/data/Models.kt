@@ -170,6 +170,8 @@ data class Profile(
     val gender: String = "",
     @SerialName("blood_group") val bloodGroup: String = "",
     val email: String = "",
+    /** The student's VTOP photo, base64 (no data: prefix). Empty when VTOP has none. */
+    @SerialName("base64_pfp") val photo: String = "",
     @SerialName("grade_history") val gradeHistory: GradeHistory = GradeHistory(),
     @SerialName("mentor_details") val mentorDetails: MentorDetails = MentorDetails(),
 )

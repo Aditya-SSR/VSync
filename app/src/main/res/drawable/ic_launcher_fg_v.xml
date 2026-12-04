@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The V-Sync mark as an adaptive-icon foreground: centred in the 66dp safe zone of a 108dp canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="24" android:translateY="21.6">
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M8.5,20 L37,20 C45.5,20 51.5,27 51.5,35 C51.5,38 50.8,40.8 49.3,43.3 L36.6,64.6 Z" />
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M91.5,20 L50,88 L40.4,72.3 L60.8,38.5 C66.6,28.6 74,20 84,20 Z" />
+    </group>
+</vector>
