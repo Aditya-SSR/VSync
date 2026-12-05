@@ -332,7 +332,7 @@ fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
 
 /** A connected pill control: a tonal track with the selection sliding under the label. */
 @Composable
-fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+fun Segmented(labels: List<String>, selected: Int, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium, onSelect: (Int) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(5.dp)) {
         val w = maxWidth / labels.size
         val x by animateDpAsState(w * selected, spring(dampingRatio = 0.92f, stiffness = 560f), label = "seg")
@@ -346,7 +346,7 @@ fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
                     Modifier.weight(1f).fillMaxHeight()
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(i) },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, color = tint) }
+                ) { Text(label, style = style, maxLines = 1, softWrap = false, color = tint) }
             }
         }
     }

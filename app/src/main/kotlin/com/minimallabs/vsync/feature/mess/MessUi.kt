@@ -11,10 +11,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.material.icons.rounded.BakeryDining
-import androidx.compose.material.icons.rounded.Coffee
-import androidx.compose.material.icons.rounded.DinnerDining
-import androidx.compose.material.icons.rounded.LunchDining
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.minimallabs.vsync.ui.BlobCycle
 import com.minimallabs.vsync.ui.BreathingBlob
@@ -357,12 +353,9 @@ private fun MessDay(menu: MessMenu, sheet: String?, onUpload: () -> Unit) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        // Four tonal meal chips; the meal on now carries a small dot.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MEALS.forEachIndexed { i, name ->
-                MealChip(name, MEAL_ICONS[i], selected = i == meal, now = isToday && i == currentMeal(), modifier = Modifier.weight(1f)) { meal = i }
-            }
-        }
+        // Just the four names on the same sliding capsule as Attendance and Marks (as in the Flutter app).
+        val tabTicks = com.minimallabs.vsync.ui.rememberTicks()
+        com.minimallabs.vsync.ui.Segmented(MEALS, meal, style = MaterialTheme.typography.labelLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp))) { if (it != meal) { tabTicks.select(); meal = it } }
         Spacer(Modifier.height(12.dp))
         // When the chosen meal is served, with a chip for all four.
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -407,7 +400,7 @@ private fun MessDay(menu: MessMenu, sheet: String?, onUpload: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BreathingBlob(Blob.Cookie6, Blob.Pill, size = 56.dp, container = scheme.secondaryContainer) {
-                        Icon(MEAL_ICONS[m], null, Modifier.size(24.dp), tint = scheme.onSecondaryContainer)
+                        Icon(Icons.Rounded.Restaurant, null, Modifier.size(24.dp), tint = scheme.onSecondaryContainer)
                     }
                     Spacer(Modifier.width(16.dp))
                     Text(
@@ -500,10 +493,6 @@ private fun TimingsSheet(timings: Map<Int, String>, now: Int, onDismiss: () -> U
     }
 }
 
-private val MEAL_ICONS: List<ImageVector> = listOf(
-    Icons.Rounded.Coffee, Icons.Rounded.LunchDining, Icons.Rounded.BakeryDining, Icons.Rounded.DinnerDining,
-)
-
 /** A round tonal chevron button for the day navigator; it dims at the ends of the month. */
 @Composable
 private fun DayButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
@@ -513,26 +502,6 @@ private fun DayButton(icon: ImageVector, label: String, enabled: Boolean, onClic
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(24.dp), tint = if (enabled) scheme.onSurface else LocalTones.current.tertiaryLabel) }
-}
-
-/** One meal: an icon and its name on a tonal chip; filled when chosen, with a dot when it is on now. */
-@Composable
-private fun MealChip(name: String, icon: ImageVector, selected: Boolean, now: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val bg by animateColorAsState(if (selected) scheme.secondaryContainer else scheme.surfaceContainerHigh, label = "mealBg")
-    val fg by animateColorAsState(if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant, label = "mealFg")
-    // Icon over name, four equal columns: they always fit, whatever the text size.
-    Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(bg).clickable(onClick = onClick).padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box {
-            Icon(icon, null, Modifier.size(24.dp), tint = fg)
-            if (now) Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(8.dp).clip(CircleShape).background(scheme.primary))
-        }
-        Spacer(Modifier.height(5.dp))
-        Text(name, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1, softWrap = false)
-    }
 }
 
 /** A workbook that does not read as a menu, shown as its first sheet. */

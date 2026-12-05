@@ -22,21 +22,83 @@ object VtopOtpEmail {
 
     fun isFromVtop(address: String?): Boolean = (address ?: "").trim().lowercase() == SENDER
 
-    /** The first standalone 6 digits, or six digits separated by spaces. */
+    /**
+     * The code in a VTOP sign-in email, whatever its shape. It used to be six digits; VTOP now also sends mixed
+     * letters, digits and symbols of any length (`wUrWE4uR*`). So the code is found by where it sits, not by what
+     * it looks like:
+     *  1. the word right after a label ("YOUR ONE-TIME PASSWORD", "OTP is", "Code:"), if it is not an ordinary word;
+     *  2. a standalone run of six digits (the old email), or six digits spaced apart;
+     *  3. failing both, the one token that looks machine-made (mixed case with a digit or symbol).
+     */
     fun extractCode(body: String): String? {
         val text = toText(body)
-        Regex("(?<!\\d)\\d{6}(?!\\d)").find(text)?.let { return it.value }
-        Regex("(?<!\\d)(\\d)(?:[ \\t\\u00A0]+(\\d)){5}(?!\\d)").find(text)?.let { return it.value.replace(Regex("[^\\d]"), "") }
+        afterLabel(text)?.let { return it }
+        Regex("""(?<!\d)\d{6}(?!\d)""").find(text)?.let { return it.value }
+        Regex("""(?<!\d)(\d)(?:[ \t ]+(\d)){5}(?!\d)""").find(text)?.let { return it.value.replace(Regex("""\D"""), "") }
+        return text.split(Regex("""\s+""")).map { it.trimEnd('.', ',', ';') }.firstOrNull { machineMade(it) }
+    }
+
+    private val LABEL = Regex(
+        """(one[\s-]*time[\s-]*(?:password|pin|code)|otp|verification\s+code|login\s+code|security\s+code|passcode|password|code)\s*(?:is|:|-|=|–)*\s*""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** The first token after any label that is the code and not a word of the sentence. */
+    private fun afterLabel(text: String): String? {
+        for (m in LABEL.findAll(text)) {
+            val rest = text.substring(m.range.last + 1)
+            val tokens = rest.trimStart().split(Regex("""\s+""")).take(14)
+            if (tokens.isEmpty()) continue
+            // A code printed with a space between every character: "w U r W E 4 u R *".
+            val singles = tokens.takeWhile { it.length == 1 }
+            if (singles.size >= 5) return singles.joinToString("")
+            val first = tokens[0].trimEnd('.', ',', ';').takeIf { it.isNotEmpty() } ?: continue
+            if (plausible(first)) return first
+        }
         return null
+    }
+
+    /** Something that could be a code: 4 to 16 characters, no address or link, and not a plain word. */
+    private fun plausible(t: String): Boolean {
+        if (t.length !in 4..16 || '@' in t || "://" in t || t.startsWith("www.")) return false
+        if (t.any { it.isWhitespace() }) return false
+        if (t.all { it.isDigit() }) return true
+        return !plainWord(t)
+    }
+
+    /** `below`, `Expires`, `OTP`, `VITian`: letters only, in one case, or with a capital at the front (or two for a name like VITian). */
+    private fun plainWord(t: String): Boolean {
+        val w = t.trim('.', ',', ';', ':', '!', '?', '(', ')', '"', '\'')
+        if (w.isEmpty() || !w.all { it.isLetter() }) return false
+        val tail = w.drop(1)
+        return w == w.lowercase() || w == w.uppercase() || tail == tail.lowercase() ||
+            (w.length <= 8 && tail.count { it.isUpperCase() } <= 1 && w.take(3) == w.take(3).uppercase())
+    }
+
+    /** A token no person would type as a word: it mixes upper and lower case with a digit or a symbol. */
+    private fun machineMade(t: String): Boolean {
+        if (t.length !in 6..16 || '@' in t || "://" in t || ':' in t || '.' in t) return false
+        val upper = t.any { it.isUpperCase() }
+        val lower = t.any { it.isLowerCase() }
+        val other = t.any { it.isDigit() || !it.isLetterOrDigit() }
+        return upper && lower && other
     }
 
     fun toText(html: String): String {
         var text = html
-        text = text.replace(Regex("<(style|script)\\b[^>]*>.*?</\\1\\s*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), " ")
-        text = text.replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), " ")
-        text = text.replace(Regex("<[^>]*>"), " ")
-        return text.replace("&nbsp;", " ").replace("&#160;", " ").replace("&amp;", "&")
-            .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
+        text = text.replace(Regex("""<(style|script)\b[^>]*>.*?</\1\s*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), " ")
+        text = text.replace(Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL), " ")
+        // Inline tags do not break a word: a code styled character by character stays one piece.
+        text = text.replace(Regex("""</?(?:span|b|strong|i|em|u|font|a|code|tt|mark|small|big|sub|sup)\b[^>]*>""", RegexOption.IGNORE_CASE), "")
+        text = text.replace(Regex("""<[^>]*>"""), " ")
+        text = text.replace(Regex("""&#x([0-9a-fA-F]+);""")) { m ->
+            m.groupValues[1].toIntOrNull(16)?.let { runCatching { String(Character.toChars(it)) }.getOrNull() } ?: " "
+        }
+        text = text.replace(Regex("""&#(\d+);""")) { m ->
+            m.groupValues[1].toIntOrNull()?.let { runCatching { String(Character.toChars(it)) }.getOrNull() } ?: " "
+        }
+        return text.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&apos;", "'").replace(' ', ' ')
     }
 }
 

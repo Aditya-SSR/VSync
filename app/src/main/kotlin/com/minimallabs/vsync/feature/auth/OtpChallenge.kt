@@ -13,6 +13,10 @@ import kotlinx.coroutines.launch
 const val OTP_WINDOW_SECONDS = 180
 const val OTP_SUCCESS_HOLD_MS = 1700L
 
+/** VTOP codes used to be six digits; now any run of letters, digits and symbols (e.g. `wUrWE4uR*`). */
+const val OTP_MIN_LENGTH = 4
+const val OTP_MAX_LENGTH = 16
+
 enum class OtpActivity { Waiting, Submitting, Resending }
 enum class OtpAutoPhase { NotEnabled, Fetching, Verifying, Succeeded, Failed }
 
@@ -43,6 +47,9 @@ object OtpPrompt {
     var state by mutableStateOf(OtpChallenge())
         private set
 
+    /** When a code read from Gmail finished signing in while the prompt was collapsed: the bottom bar says so for a moment. */
+    var autoDoneAt by androidx.compose.runtime.mutableLongStateOf(0L); private set
+
     private var ticker: Job? = null
     private var auto: Job? = null
     private var successTimer: Job? = null
@@ -50,7 +57,7 @@ object OtpPrompt {
     /** Debug builds only: show the prompt in a given state without touching VTOP (`--es preview_otp fetching|failed|verifying`). */
     fun debugPreview(kind: String) {
         val phase = when (kind) { "failed" -> OtpAutoPhase.Failed; "verifying" -> OtpAutoPhase.Verifying; "off" -> OtpAutoPhase.NotEnabled; else -> OtpAutoPhase.Fetching }
-        state = OtpChallenge(isActive = true, remainingSeconds = 150, message = "Additional verification required. OTP sent to your email.",
+        state = OtpChallenge(isActive = true, minimized = kind == "bar", remainingSeconds = 150, message = "Additional verification required. OTP sent to your email.",
             autoPhase = phase, autoStatus = if (phase == OtpAutoPhase.Failed) "Could not connect to Gmail." else null)
     }
 
@@ -102,14 +109,14 @@ object OtpPrompt {
 
     private suspend fun submitOtp(code: String, automatic: Boolean) {
         if (!state.isActive || state.isBusy) return
-        val digits = code.replace(Regex("\\D"), "")
-        if (digits.length != 6) {
-            state = state.copy(errorMessage = "Please enter a valid 6-digit OTP.")
+        val entered = code.filter { !it.isWhitespace() }
+        if (entered.length !in OTP_MIN_LENGTH..OTP_MAX_LENGTH) {
+            state = state.copy(errorMessage = "Please enter the code exactly as it appears in the email.")
             return
         }
         state = state.copy(activity = OtpActivity.Submitting, errorMessage = null)
         try {
-            App.session.submitLoginOtp(digits)
+            App.session.submitLoginOtp(entered)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -131,6 +138,7 @@ object OtpPrompt {
         } else {
             val running = auto
             auto = null
+            if (automatic) autoDoneAt = System.currentTimeMillis()
             state = OtpChallenge()
             if (!automatic) running?.cancel()
         }

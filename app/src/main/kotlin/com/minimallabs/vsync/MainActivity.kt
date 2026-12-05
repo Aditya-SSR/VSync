@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
             DockSettings.load()
             com.minimallabs.vsync.core.Connectivity.start(applicationContext)
             Mess.load()
+            com.minimallabs.vsync.feature.auth.LegacyImport.init(applicationContext)
             App.logoutHooks.add { CalendarRepo.reset(); Milestones.clear(); ClassWidget.refresh(App.context) }
             // Another account is now showing: its calendar loads fresh; countdowns stay (they are shared).
             App.switchHooks.add { CalendarRepo.reset(); ClassWidget.refresh(App.context) }
@@ -161,11 +162,12 @@ private fun Root() {
     CompositionLocalProvider(LocalNav provides nav) {
         Box(Modifier.fillMaxSize()) {
             Crossfade(
-                when { signedIn -> 2; App.prefs.setupSeen -> 1; else -> 0 }, label = "root",
+                when { signedIn -> 2; com.minimallabs.vsync.feature.auth.LegacyImport.active -> 3; App.prefs.setupSeen -> 1; else -> 0 }, label = "root",
             ) { screen ->
                 when (screen) {
                     0 -> OnboardingScreen()
                     1 -> LoginScreen()
+                    3 -> com.minimallabs.vsync.feature.auth.LegacyScreen()
                     // A new key per account: every page below starts clean for whoever is showing.
                     else -> androidx.compose.runtime.key(App.activeProfileId) { MainShell(keyboardOpen) }
                 }
@@ -191,6 +193,7 @@ private fun Root() {
                 com.minimallabs.vsync.ui.Notice("Saved on this phone", "Nothing leaves your device.", com.minimallabs.vsync.ui.NoticeKind.Info)
             }
             if (DevPreview.onboarding) Box(Modifier.fillMaxSize()) { OnboardingScreen(onDone = { DevPreview.onboarding = false }) }
+            com.minimallabs.vsync.feature.auth.OtpAutoBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 152.dp))
             // Above every page, like the Flutter overlay mounted over the Navigator.
             OtpOverlay(dockActive = dockOn)
             AuthFailureDialog()

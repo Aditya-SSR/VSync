@@ -109,6 +109,8 @@ fun OtpAutofetchPage() {
     var account by remember { mutableStateOf(GmailOtpStore.read()) }
     var enabled by remember { mutableStateOf(GmailOtpStore.isEnabled()) }
     var agreed by remember { mutableStateOf(false) }
+    // Setup links open only from a deliberate tap on their own button, never from the tap that said "I agree".
+    fun go(url: String) = openUrl(context, url)
     var showConsent by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var appPassword by remember { mutableStateOf("") }
@@ -157,7 +159,7 @@ fun OtpAutofetchPage() {
                 }
             }
             Row(Modifier.fillMaxWidth().staggerIn(2, "otp"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton(if (busy) "Testing..." else "Test connection", Modifier.weight(1f), enabled = !busy) { check(acc) {} }
+                SecondaryButton(if (busy) "Testing..." else "Check Gmail", Modifier.weight(1f), enabled = !busy) { check(acc) {} }
                 DangerButton("Remove Gmail", Modifier.weight(1f)) { confirmRemove = true }
             }
         } else if (!agreed) {
@@ -167,9 +169,9 @@ fun OtpAutofetchPage() {
             // Set up, once: a vertical stepper; the fields are step 3.
             AppCard(Modifier.staggerIn(1, "otp"), padding = PaddingValues(horizontal = 20.dp, vertical = 20.dp)) {
                 Step(1, "Turn on 2-Step Verification", "For the Google account that gets your VTOP emails", false,
-                    action = "Open Google security") { openUrl(context, "https://myaccount.google.com/security") }
+                    action = "Open Google security", onAction = { go("https://myaccount.google.com/security") })
                 Step(2, "Create an app password", "Name it VSync. Google shows 16 letters in four groups of four.", false,
-                    action = "Open app passwords") { openUrl(context, "https://myaccount.google.com/apppasswords") }
+                    action = "Open app passwords", onAction = { go("https://myaccount.google.com/apppasswords") })
                 Step(3, "Paste both here", null, true) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Gmail address", style = MaterialTheme.typography.labelLarge, color = LocalTones.current.secondaryLabel)
@@ -238,13 +240,20 @@ fun OtpAutofetchPage() {
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text("Read your VTOP code from Gmail?", style = MaterialTheme.typography.titleMedium) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The prominent disclosure Google Play asks for, word for word as in the Flutter app.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("To do this, VSync signs in to your Gmail account on this phone with an app password that you create, and reads the login code that VTOP emails you.", style = MaterialTheme.typography.bodyMedium)
-                Text("It only looks at email from noreply.sdc@vitap.ac.in, and only while VSync is waiting for a login code.", style = MaterialTheme.typography.bodyMedium)
-                Text("It only reads. It never changes, marks, moves, deletes or sends any email.", style = MaterialTheme.typography.bodyMedium)
-                Text("Your Gmail address and app password are stored encrypted on this phone (Android Keystore). They are used only to sign in to Gmail, and are never sent to VSync or to anyone else.", style = MaterialTheme.typography.bodyMedium)
-                Text("Nothing from your mailbox leaves this phone, except the code VSync enters into VTOP for you.", style = MaterialTheme.typography.bodyMedium)
-                Text("You can remove it here at any time, and revoke the app password in your Google account.", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+                for (point in listOf(
+                    "It only looks at email from noreply.sdc@vitap.ac.in, and only while VSync is waiting for a login code.",
+                    "It only reads. It never changes, marks, moves, deletes or sends any email.",
+                    "Your Gmail address and app password are stored encrypted on this phone (Android Keystore). They are used only to sign in to Gmail, and are never sent to VSync or to anyone else.",
+                    "Nothing from your mailbox leaves this phone, except the code VSync enters into VTOP for you.",
+                    "You can remove it here at any time, and revoke the app password in your Google account.",
+                )) Row(Modifier.padding(bottom = 8.dp)) {
+                    Text("•  ", style = MaterialTheme.typography.bodyMedium)
+                    Text(point, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                }
             }
         },
         confirmButton = { TextButton(onClick = { showConsent = false; agreed = true }) { Text("I agree") } },
@@ -285,7 +294,7 @@ private fun Hero(account: GmailOtpAccount?, enabled: Boolean, busy: Boolean) {
             )
             Spacer(Modifier.height(2.dp))
             if (account != null) FitLine(account.email, on.copy(alpha = 0.8f))
-            else Text("Optional. Needs a Google app password.", style = MaterialTheme.typography.bodyMedium, color = on.copy(alpha = 0.8f))
+            else Text("Optional. It needs a Google app password, and VSync will ask you to review exactly what it can see before you enter anything.", style = MaterialTheme.typography.bodyMedium, color = on.copy(alpha = 0.8f))
             if (connected) {
                 Spacer(Modifier.height(8.dp))
                 Pill(if (enabled) "READING CODES" else "PAUSED", color = on)

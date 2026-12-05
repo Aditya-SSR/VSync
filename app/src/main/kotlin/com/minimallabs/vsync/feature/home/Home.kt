@@ -332,12 +332,21 @@ private fun ClassSlide(c: Day, index: Int, minute: Int, @Suppress("UNUSED_PARAME
             Spacer(Modifier.height(14.dp))
             when {
                 live -> {
-                    WavyBar(
-                        (minute - s).toFloat() / (e - s).coerceAtLeast(1), Modifier.fillMaxWidth(),
-                        color = on, track = on.copy(alpha = 0.28f),
-                    )
+                    // A straight line with a dot riding at "now": how far into the class it is.
+                    val done = ((minute - s).toFloat() / (e - s).coerceAtLeast(1)).coerceIn(0f, 1f)
+                    Box(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(on.copy(alpha = 0.28f)))
+                        Box(Modifier.fillMaxWidth(done.coerceAtLeast(0.05f)).height(14.dp), contentAlignment = Alignment.CenterEnd) {
+                            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(on))
+                            Box(Modifier.size(14.dp).clip(CircleShape).background(on))
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
-                    Text("${e - minute} min left", style = MaterialTheme.typography.labelLarge, color = on)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(on))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Live now  ·  ${e - minute} min left", style = MaterialTheme.typography.labelLarge, color = on)
+                    }
                 }
                 past -> Text("Finished at ${formatTo12Hour(c.endTime)}", style = MaterialTheme.typography.labelLarge, color = on.copy(alpha = 0.7f))
                 else -> Text("Starts in ${formatFreeDuration((s - minute).coerceAtLeast(1))}", style = MaterialTheme.typography.labelLarge, color = on)

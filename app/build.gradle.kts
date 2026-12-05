@@ -41,7 +41,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("production") ?: signingConfigs.getByName("debug")
+            signingConfig = (if (providers.gradleProperty("vsync.dev").orNull == "true") null else signingConfigs.findByName("production")) ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -72,6 +72,8 @@ dependencies {
     implementation("com.materialkolor:material-kolor:5.0.1")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.15.0")
+    // Chrome Custom Tabs: web links open in a tab over the app, exactly as the Flutter app does (url_launcher).
+    implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")

@@ -156,8 +156,22 @@ private fun blobsFor(hour: Int) = when {
     else -> Blob.Clover to Blob.Cookie6
 }
 
+/**
+ * Opens a link the way the Flutter app does (url_launcher's default): http(s) pages in a Chrome Custom Tab over the app,
+ * anything else with a plain VIEW intent. A Custom Tab goes to exactly the page asked for (Google's app-password page
+ * included), and Back returns to VSync.
+ */
 fun openUrl(context: android.content.Context, url: String) {
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val uri = Uri.parse(url)
+    if (uri.scheme == "http" || uri.scheme == "https") {
+        val tab = runCatching {
+            androidx.browser.customtabs.CustomTabsIntent.Builder().setShowTitle(true).build()
+                .also { if (context !is android.app.Activity) it.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                .launchUrl(context, uri)
+        }
+        if (tab.isSuccess) return
+    }
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 /** Full sync: all student data, then the calendar. Records `lastSync`. */
@@ -372,7 +386,7 @@ fun AppearancePage() {
         ThemeModeControl()
         Text("Palette", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
         PalettePicker(Modifier.padding(vertical = 4.dp))
-        Detail("Pixel follows your wallpaper on Android 12 and newer. The rest are fixed colours.", Modifier.padding(horizontal = 16.dp))
+        Detail("Auto follows your phone: Rose in light mode, Cobalt in dark mode. The rest are fixed colours.", Modifier.padding(horizontal = 16.dp))
         Group {
             row { ListRow("Pure black", "In dark mode, for OLED screens", Icons.Rounded.DarkMode, checked = p.pureBlack, onCheckedChange = { on -> App.updatePrefs { it.copy(pureBlack = on) } }) }
         }

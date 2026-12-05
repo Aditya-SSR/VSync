@@ -128,9 +128,13 @@ val LocalTones = staticCompositionLocalOf {
     Tones(Color.Gray, Color.Gray, Color.Gray, Color.Gray, Color.White, Color.White, Color.White, true)
 }
 
-/** Theme choices; the key is the saved `appTheme` value. "pixel" follows the wallpaper (Android 12+). */
+/**
+ * Theme choices; the key is the saved `appTheme` value. Mono is listed first. "pixel" (shown as Auto) follows the
+ * phone's light/dark setting: Rose in light mode, Cobalt in dark mode.
+ */
 val AccentThemes: List<Pair<String, String>> = listOf(
-    "pixel" to "Pixel",
+    "mono" to "Mono",
+    "pixel" to "Auto",
     "cobalt" to "Cobalt",
     "mint" to "Mint",
     "sage" to "Sage",
@@ -138,7 +142,6 @@ val AccentThemes: List<Pair<String, String>> = listOf(
     "coral" to "Coral",
     "rose" to "Rose",
     "lilac" to "Lilac",
-    "mono" to "Mono",
 )
 
 /** Seed colour behind each non-wallpaper theme. */
@@ -188,8 +191,7 @@ fun previewScheme(name: String): ColorScheme {
     return remember(name, dark) {
         val s = when {
             name == "mono" -> monoScheme(dark)
-            name == "pixel" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            name == "pixel" -> seeded(if (dark) "cobalt" else "rose", dark)
             else -> seeded(name, dark)
         }
         s
@@ -248,8 +250,7 @@ private fun schemeFor(name: String, dark: Boolean, black: Boolean): ColorScheme 
     return remember(name, dark, black) {
         val base = when {
             name == "mono" -> monoScheme(dark)
-            name == "pixel" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            name == "pixel" -> seeded(if (dark) "cobalt" else "rose", dark)
             else -> seeded(name, dark)
         }
         if (dark && black) pureBlack(base) else base

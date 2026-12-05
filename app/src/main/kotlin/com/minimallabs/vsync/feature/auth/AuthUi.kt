@@ -370,28 +370,34 @@ fun LoginScreen() {
 
 // ------------------------------------------------------------------ OTP prompt (mounted above everything)
 
-/** Six boxes for the code; a hidden field takes the input (and the SMS/autofill suggestion). */
+/**
+ * One roomy field for the code. VTOP's codes are no longer six digits: they can be any mix of letters (both
+ * cases), digits and symbols, so it is a plain text field in a monospace face (a lowercase l, a capital I and a
+ * one all look different) and it accepts whatever length arrives. Hidden autofill still fills it.
+ */
 @Composable
-private fun CodeBoxes(code: String, enabled: Boolean, onChange: (String) -> Unit, onDone: () -> Unit) {
+private fun CodeField(code: String, enabled: Boolean, onChange: (String) -> Unit, onDone: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     BasicTextField(
-        code, { v -> onChange(v.filter { it.isDigit() }.take(6)) }, enabled = enabled,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+        code, { v -> onChange(v.filter { !it.isWhitespace() }.take(OTP_MAX_LENGTH)) }, enabled = enabled, singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done,
+        ),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
-        textStyle = TextStyle(color = Color.Transparent),
-        cursorBrush = SolidColor(Color.Transparent),
-        modifier = Modifier.semantics { contentType = ContentType.SmsOtpCode },
-        decorationBox = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (i in 0 until 6) {
-                    val ch = code.getOrNull(i)?.toString() ?: ""
-                    val focus = i == code.length
-                    Box(
-                        Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(16.dp))
-                            .background(if (focus) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .let { if (focus) it.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else it },
-                        contentAlignment = Alignment.Center,
-                    ) { Text(ch, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = Inter, fontSize = 24.sp)) }
-                }
+        textStyle = TextStyle(
+            color = scheme.onSurface, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 26.sp,
+            letterSpacing = 3.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        ),
+        cursorBrush = SolidColor(scheme.primary),
+        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.SmsOtpCode },
+        decorationBox = { inner ->
+            Box(
+                Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(20.dp)).background(scheme.surfaceContainerHighest)
+                    .border(2.dp, if (code.isEmpty()) Color.Transparent else scheme.primary, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (code.isEmpty()) Text("Type or paste the code", style = MaterialTheme.typography.titleMedium, color = LocalTones.current.tertiaryLabel)
+                inner()
             }
         },
     )
@@ -457,15 +463,62 @@ fun OtpOverlay(dockActive: Boolean = false, bottomInset: androidx.compose.ui.uni
                         }
                         Icon(Icons.Rounded.KeyboardArrowDown, "Minimise", Modifier.size(36.dp).clip(CircleShape).clickable { OtpPrompt.minimize() }.padding(6.dp))
                     }
-                    CodeBoxes(code, !c.isBusy, { code = it; if (it.length == 6) OtpPrompt.submit(it) }) { OtpPrompt.submit(code) }
+                    CodeField(code, !c.isBusy, { code = it }) { OtpPrompt.submit(code) }
                     c.errorMessage?.let { ErrorLine(it) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SecondaryButton(if (c.remainingSeconds > 0) "Resend in ${OtpChallenge.formatSeconds(c.remainingSeconds)}" else "Resend", Modifier.weight(1f), enabled = c.canResend) { OtpPrompt.resend() }
-                        PrimaryButton("Verify", Modifier.weight(1f), busy = c.activity == OtpActivity.Submitting) { OtpPrompt.submit(code) }
+                        SecondaryButton(if (c.remainingSeconds > 0) "Resend ${OtpChallenge.formatSeconds(c.remainingSeconds)}" else "Resend", Modifier.weight(1f), enabled = c.canResend) { OtpPrompt.resend() }
+                        PrimaryButton("Verify", Modifier.weight(1f), enabled = code.length >= OTP_MIN_LENGTH, busy = c.activity == OtpActivity.Submitting) { OtpPrompt.submit(code) }
                     }
                 }
             }
             TextAction("Cancel sign-in", Modifier.align(Alignment.CenterHorizontally), color = LocalTones.current.secondaryLabel) { OtpPrompt.cancel() }
+        }
+    }
+}
+
+/**
+ * A small bar above the navigation bar while VSync reads the code from Gmail with the prompt out of the way, so the
+ * student sees the app doing the work for them: "Fetching your OTP", "Got it. Signing you in", then "OTP filled in".
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun OtpAutoBar(modifier: Modifier = Modifier) {
+    val c = OtpPrompt.state
+    val working = c.isActive && c.minimized && (c.autoPhase == OtpAutoPhase.Fetching || c.autoPhase == OtpAutoPhase.Verifying)
+    var done by remember { mutableStateOf(false) }
+    LaunchedEffect(OtpPrompt.autoDoneAt) {
+        if (OtpPrompt.autoDoneAt > 0L) { done = true; kotlinx.coroutines.delay(2600); done = false }
+    }
+    val scheme = MaterialTheme.colorScheme
+    val verifying = c.autoPhase == OtpAutoPhase.Verifying
+    androidx.compose.animation.AnimatedVisibility(
+        working || done, modifier,
+        enter = androidx.compose.animation.slideInVertically { it } + fadeIn(tween(200)),
+        exit = androidx.compose.animation.slideOutVertically { it } + fadeOut(tween(160)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(scheme.primaryContainer)
+                // Tapping the bar while it is working brings the full OTP prompt back.
+                .then(if (working) Modifier.clickable { OtpPrompt.reopen() } else Modifier)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (working) androidx.compose.material3.LoadingIndicator(Modifier.size(34.dp), color = scheme.onPrimaryContainer)
+            else Icon(Icons.Rounded.MarkEmailRead, null, Modifier.size(30.dp), tint = scheme.onPrimaryContainer)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when { !working -> "OTP filled in for you"; verifying -> "Got it. Signing you in"; else -> "Fetching your OTP" },
+                    style = MaterialTheme.typography.titleSmall, color = scheme.onPrimaryContainer,
+                )
+                if (working) {
+                    Text("Reading it from your Gmail  ·  tap to open", style = MaterialTheme.typography.bodySmall, color = scheme.onPrimaryContainer.copy(alpha = 0.75f))
+                    Spacer(Modifier.height(6.dp))
+                    androidx.compose.material3.LinearWavyProgressIndicator(Modifier.fillMaxWidth(), color = scheme.onPrimaryContainer, trackColor = scheme.onPrimaryContainer.copy(alpha = 0.18f))
+                } else {
+                    Text("VSync did that, you did not have to type anything", style = MaterialTheme.typography.bodySmall, color = scheme.onPrimaryContainer.copy(alpha = 0.75f))
+                }
+            }
         }
     }
 }

@@ -173,7 +173,7 @@ private fun AtAGlance() = Centered {
 @Composable
 private fun PickLook() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        Heading("Pick your look", "Colours change as you tap. Pixel follows your wallpaper.")
+        Heading("Pick your look", "Colours change as you tap. Auto picks Rose or Cobalt to match your phone.")
         PalettePicker(Modifier.padding(horizontal = 4.dp))
         ThemeModeControl()
         Spacer(Modifier.height(8.dp))

@@ -144,6 +144,24 @@ class LogicTest {
         assertTrue(VtopOtpEmail.isFromVtop(" NoReply.SDC@vitap.ac.in "))
     }
 
+    @Test fun otp_code_mixed_letters_digits_symbols() {
+        // The mail VTOP sends now: the code is mixed case with a digit and a symbol, in a styled box.
+        val html = "<div>Dear VITian,</div><p>Use the OTP below to complete your login. This code is valid for a limited time only.</p>" +
+            "<div>YOUR ONE-TIME PASSWORD</div><div style=\"letter-spacing:4px\">wUrWE4uR*</div><div>Expires in 3 minutes</div>" +
+            "<p>Security Alert: If you did not initiate this login request, please change your VTOP password immediately.</p>"
+        assertEquals("wUrWE4uR*", VtopOtpEmail.extractCode(html))
+        // Each character in its own span, or with spaces between characters.
+        assertEquals("wUrWE4uR*", VtopOtpEmail.extractCode("<p>YOUR ONE-TIME PASSWORD</p>" + "wUrWE4uR*".map { "<span>$it</span>" }.joinToString("")))
+        assertEquals("wUrWE4uR*", VtopOtpEmail.extractCode("YOUR ONE-TIME PASSWORD\n<td>w U r W E 4 u R *</td>"))
+        // A symbol written as an entity, and another length.
+        assertEquals("aB3\$kQ9&", VtopOtpEmail.extractCode("Your one-time password: <b>aB3&#36;kQ9&amp;</b> expires in 3 minutes"))
+        assertEquals("Zx7Lp2", VtopOtpEmail.extractCode("<p>Your OTP is <b>Zx7Lp2</b>.</p>"))
+        // No label at all: the one machine-made token wins over ordinary words.
+        assertEquals("pQ4!zT8m", VtopOtpEmail.extractCode("Dear VITian, here it is pQ4!zT8m thanks. Regards, VTOP Team"))
+        // Words after a label are not codes.
+        assertNull(VtopOtpEmail.extractCode("Use the OTP below to complete your login. Regards, VTOP Team"))
+    }
+
     @Test fun imap_internal_date() {
         val ms = ImapOtpMailbox.internalDate("INTERNALDATE \"13-Nov-2026 11:22:05 +0530\"")!!
         assertEquals(java.time.Instant.parse("2026-11-13T05:52:05Z").toEpochMilli(), ms)

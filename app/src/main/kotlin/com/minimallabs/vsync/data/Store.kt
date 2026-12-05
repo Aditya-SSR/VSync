@@ -28,7 +28,7 @@ data class Prefs(
     /** Dark mode on pure black (OLED). A new key, so an old saved "amoled" value does not carry over: off by default. */
     val pureBlack: Boolean = false,
     val bypassWeekendOutingRestriction: Boolean = false,
-    /** Palette key (see `AccentThemes`): "pixel" follows the wallpaper. Old values fall back to it. */
+    /** Palette key (see `AccentThemes`): "pixel" is Auto (Rose in light mode, Cobalt in dark). Old values fall back to it. */
     val appTheme: String = "pixel",
     val fontScale: Double = 1.2,
     val lastSync: Long? = null,
@@ -50,7 +50,7 @@ data class Prefs(
     val classStackEnabled: Boolean = false,
     /** Liquid glass throughout the app (Appearance). */
     val liquidGlass: Boolean = true,
-    val followSystemTheme: Boolean = false,
+    val followSystemTheme: Boolean = true,
     val onboardingSeen: Boolean = false,
     /** The Pixel onboarding (look + feature switches) has been shown. */
     val setupSeen: Boolean = false,
