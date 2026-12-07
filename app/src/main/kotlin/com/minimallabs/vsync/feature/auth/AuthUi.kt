@@ -495,20 +495,14 @@ fun OtpIsland(modifier: Modifier = Modifier) {
     ) {
         Box(
             Modifier
-                // A timed fast-out-slow-in (not a spring): it moves the instant you tap, then eases to a soft stop, the same both ways.
-                .animateContentSize(tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                // The Android way: a quick spring. The pill stretches up into the card (and back) with a small bounce, no fade-through.
+                .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 380f))
+                .then(if (mode == 1) Modifier.fillMaxWidth() else Modifier)
                 .clip(shape).background(Color.Black).border(1.dp, Color.White.copy(alpha = 0.14f), shape)
                 .then(if (working) Modifier.clickable { open = !open } else if (waiting) Modifier.clickable { OtpPrompt.reopen() } else Modifier),
         ) {
-            // The pill stretches into the card (and back) as one surface: the size springs, the content fades through inside it.
-            AnimatedContent(
-                mode, label = "otp-island",
-                transitionSpec = {
-                    (fadeIn(tween(240, delayMillis = 220)) togetherWith fadeOut(tween(150))) using
-                        // The surface itself stretches (see animateContentSize on the Box); the content only crossfades.
-                        androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() }
-                },
-            ) { m ->
+            run {
+                val m = mode
             if (m == 3) {
                 Row(Modifier.padding(start = 14.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.VpnKey, null, Modifier.size(20.dp), tint = ink)
