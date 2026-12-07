@@ -1,5 +1,7 @@
 package com.minimallabs.vsync
 
+import kotlinx.coroutines.launch
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -19,6 +21,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
@@ -119,6 +122,19 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("preview_onboarding", false)) DevPreview.onboarding = true
         if (BuildConfig.DEBUG) intent.getStringExtra("preview_otp")?.let { OtpPrompt.debugPreview(it) }
+        if (BuildConfig.DEBUG) debugCapture(intent)
+    }
+
+    /** Debug builds only: `--es capture_name x --es capture_path /vtop/... --es capture_mode get|post` saves that read-only page. */
+    private fun debugCapture(i: Intent) {
+        val name = i.getStringExtra("capture_name") ?: return
+        val path = i.getStringExtra("capture_path") ?: return
+        val mode = i.getStringExtra("capture_mode") ?: "get"
+        val c = App.credentials ?: return
+        App.scope.launch {
+            val r = runCatching { App.session.execute(c.registrationNumber, c.password) { it.text("debug_capture", name, path, mode) } }
+            android.util.Log.i("VSyncCapture", "$name $path -> ${r.getOrElse { "failed: " + it.message }}")
+        }
     }
 
     override fun onStop() {
@@ -193,7 +209,7 @@ private fun Root() {
                 com.minimallabs.vsync.ui.Notice("Saved on this phone", "Nothing leaves your device.", com.minimallabs.vsync.ui.NoticeKind.Info)
             }
             if (DevPreview.onboarding) Box(Modifier.fillMaxSize()) { OnboardingScreen(onDone = { DevPreview.onboarding = false }) }
-            com.minimallabs.vsync.feature.auth.OtpAutoBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 152.dp))
+            com.minimallabs.vsync.feature.auth.OtpIsland(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, end = 16.dp, top = 6.dp))
             // Above every page, like the Flutter overlay mounted over the Navigator.
             OtpOverlay(dockActive = dockOn)
             AuthFailureDialog()

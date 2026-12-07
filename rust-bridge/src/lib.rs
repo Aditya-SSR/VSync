@@ -106,10 +106,16 @@ async fn dispatch(
         "submit_weekend_outing" => {
             text(api::submit_weekend_outing_form(c, s(0), s(1), s(2), s(3), s(4)).await)
         }
+        "vacation_outing_reports" => text(api::fetch_vacation_outing_reports(c).await),
+        "submit_vacation_outing" => {
+            text(api::submit_vacation_outing_form(c, s(0), s(1), s(2), s(3), s(4), s(5)).await)
+        }
+        "delete_vacation_outing" => text(api::delete_vacation_outing(c, s(0)).await),
         "delete_general_outing" => text(api::delete_general_outing(c, s(0)).await),
         "general_outing_reports" => text(api::fetch_general_outing_reports(c).await),
         "general_outing_pdf" => bytes(api::fetch_general_outing_pdf(c, s(0)).await),
         "delete_weekend_outing" => text(api::delete_weekend_outing(c, s(0)).await),
+        "debug_capture" => text(api::debug_capture_page(c, s(0), s(1), s(2) == "post", s(2) == "plain").await),
         "student_profile" => text(api::fetch_student_profile(c).await),
         "grade_history" => to_json(api::fetch_grade_history(c).await),
         "grade_view" => text(api::fetch_grade_view(c, s(0)).await),

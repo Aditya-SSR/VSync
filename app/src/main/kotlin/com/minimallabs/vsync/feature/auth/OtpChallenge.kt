@@ -56,8 +56,28 @@ object OtpPrompt {
 
     /** Debug builds only: show the prompt in a given state without touching VTOP (`--es preview_otp fetching|failed|verifying`). */
     fun debugPreview(kind: String) {
+        // Scripted walk-throughs: "demo" = island fetching -> signing in -> filled in; "demofail" = island fetching -> sheet opens to type.
+        if (kind == "offbar") { // collapsed, Gmail not reading: the island says "Enter OTP"
+            state = OtpChallenge(isActive = true, minimized = true, remainingSeconds = 150, message = "Additional verification required. OTP sent to your email.", autoPhase = OtpAutoPhase.NotEnabled)
+            return
+        }
+        if (kind == "demo" || kind == "demofail") {
+            App.scope.launch {
+                state = OtpChallenge(isActive = true, minimized = true, remainingSeconds = 170, message = "Additional verification required. OTP sent to your email.", autoPhase = OtpAutoPhase.Fetching)
+                delay(12_000)
+                if (kind == "demofail") {
+                    state = state.copy(autoPhase = OtpAutoPhase.Failed, autoStatus = "Could not read your Gmail.", minimized = false)
+                    return@launch
+                }
+                state = state.copy(autoPhase = OtpAutoPhase.Verifying)
+                delay(5_000)
+                autoDoneAt = System.currentTimeMillis()
+                state = OtpChallenge()
+            }
+            return
+        }
         val phase = when (kind) { "failed" -> OtpAutoPhase.Failed; "verifying" -> OtpAutoPhase.Verifying; "off" -> OtpAutoPhase.NotEnabled; else -> OtpAutoPhase.Fetching }
-        state = OtpChallenge(isActive = true, minimized = kind == "bar", remainingSeconds = 150, message = "Additional verification required. OTP sent to your email.",
+        state = OtpChallenge(isActive = true, minimized = kind == "bar" || kind == "island", remainingSeconds = 150, message = "Additional verification required. OTP sent to your email.",
             autoPhase = phase, autoStatus = if (phase == OtpAutoPhase.Failed) "Could not connect to Gmail." else null)
     }
 
@@ -75,7 +95,8 @@ object OtpPrompt {
                 message = "Additional verification required. OTP sent to your email.", errorMessage = null)
             return
         }
-        state = OtpChallenge(isActive = true, remainingSeconds = OTP_WINDOW_SECONDS,
+        // With Gmail set up the app does the work: it starts as the small island at the top, and opens up only if it has to ask.
+        state = OtpChallenge(isActive = true, minimized = GmailOtpStore.isReady(), remainingSeconds = OTP_WINDOW_SECONDS,
             message = "Additional verification required. OTP sent to your email.")
         startTicker()
         startAutoRead(System.currentTimeMillis())
@@ -176,7 +197,7 @@ object OtpPrompt {
         fun stopped() = self?.isActive != true || !state.isActive
         // Never open a mailbox unless the student set it up AND left it on.
         if (!GmailOtpStore.isReady()) {
-            if (!stopped()) state = state.copy(autoPhase = OtpAutoPhase.NotEnabled)
+            if (!stopped()) state = state.copy(autoPhase = OtpAutoPhase.NotEnabled, minimized = false)
             return
         }
         while (!stopped()) {
@@ -185,20 +206,20 @@ object OtpPrompt {
                 state = state.copy(autoPhase = OtpAutoPhase.Fetching, autoStatus = null)
                 val account = GmailOtpStore.read()
                 if (account == null || !GmailOtpStore.isEnabled()) {
-                    state = state.copy(autoPhase = OtpAutoPhase.NotEnabled)
+                    state = state.copy(autoPhase = OtpAutoPhase.NotEnabled, minimized = false)
                     return
                 }
                 found = GmailOtpReader({ ImapOtpMailbox(account.email, account.appPassword) })
                     .waitForCode(issuedAfter, tried, isCancelled = { stopped() })
             } catch (e: OtpReaderException) {
                 if (stopped() || e.problem == OtpReaderProblem.Cancelled) return
-                state = state.copy(autoPhase = OtpAutoPhase.Failed, autoStatus = e.userMessage)
+                state = state.copy(autoPhase = OtpAutoPhase.Failed, autoStatus = e.userMessage, minimized = false)
                 return
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
                 if (stopped()) return
-                state = state.copy(autoPhase = OtpAutoPhase.Failed, autoStatus = "Could not read your Gmail.")
+                state = state.copy(autoPhase = OtpAutoPhase.Failed, autoStatus = "Could not read your Gmail.", minimized = false)
                 return
             }
             if (stopped()) return
@@ -217,7 +238,7 @@ object OtpPrompt {
                 if (!state.isActive) return@launch
                 val next = state.remainingSeconds - 1
                 if (next <= 0) {
-                    state = state.copy(remainingSeconds = 0, message = "OTP expired. Tap resend to get a new one.",
+                    state = state.copy(remainingSeconds = 0, minimized = false, message = "OTP expired. Tap resend to get a new one.",
                         errorMessage = "OTP expired. Please resend OTP.")
                     return@launch
                 }

@@ -1,6 +1,7 @@
 package com.minimallabs.vsync.feature.auth
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -59,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -321,14 +323,14 @@ fun LoginScreen() {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Box(Modifier.fillMaxWidth().clip(segmentShape(0, 2)).background(MaterialTheme.colorScheme.surfaceContainer)) {
                                 InsetField(
-                                    "Username", username, { username = it }, enabled = !busy, placeholder = "25BCE1234",
+                                    "Username", username, { username = it }, enabled = !busy,
                                     modifier = Modifier.semantics { contentType = ContentType.Username },
                                     keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
                                 )
                             }
                             Box(Modifier.fillMaxWidth().clip(segmentShape(1, 2)).background(MaterialTheme.colorScheme.surfaceContainer)) {
                                 InsetField(
-                                    "Password", password, { password = it }, enabled = !busy, secret = !show, placeholder = "Required",
+                                    "Password", password, { password = it }, enabled = !busy, secret = !show,
                                     modifier = Modifier.semantics { contentType = ContentType.Password },
                                     keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                                     actions = KeyboardActions(onDone = { submit() }),
@@ -407,21 +409,8 @@ private fun CodeField(code: String, enabled: Boolean, onChange: (String) -> Unit
 fun OtpOverlay(dockActive: Boolean = false, bottomInset: androidx.compose.ui.unit.Dp = 96.dp) {
     val c = OtpPrompt.state
     if (!c.isActive) return
-    if (c.minimized) {
-        // With the Thumb Dock on, the collapsed prompt lives on the dock handle instead.
-        if (dockActive) return
-        Box(Modifier.fillMaxSize().navigationBarsPadding().padding(end = 18.dp, bottom = bottomInset), contentAlignment = Alignment.BottomEnd) {
-            Row(
-                Modifier.glass(CircleShape, GlassKind.Bar).clip(CircleShape).clickable { OtpPrompt.reopen() }.padding(horizontal = 16.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.VpnKey, null, Modifier.size(17.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (c.remainingSeconds > 0) "OTP ${OtpChallenge.formatSeconds(c.remainingSeconds)}" else "Enter OTP", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        return
-    }
+    // Collapsed: nothing floats here. The island at the top shows the OTP and the time left, and tapping it brings this sheet back.
+    if (c.minimized) return
     var code by remember { mutableStateOf("") }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
@@ -477,51 +466,101 @@ fun OtpOverlay(dockActive: Boolean = false, bottomInset: androidx.compose.ui.uni
 }
 
 /**
- * A small bar above the navigation bar while VSync reads the code from Gmail with the prompt out of the way, so the
- * student sees the app doing the work for them: "Fetching your OTP", "Got it. Signing you in", then "OTP filled in".
+ * The dynamic island: a small black pill at the top of the app while VSync reads the login code from Gmail by itself.
+ * Tap it and it grows into a card (status, time left, Cancel); tap again to shrink it. When the code is in it shows a
+ * tick for a moment and leaves. If reading fails or the code expires the normal prompt opens so the code can be typed.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun OtpAutoBar(modifier: Modifier = Modifier) {
+fun OtpIsland(modifier: Modifier = Modifier) {
     val c = OtpPrompt.state
-    val working = c.isActive && c.minimized && (c.autoPhase == OtpAutoPhase.Fetching || c.autoPhase == OtpAutoPhase.Verifying)
+    val working = c.isActive && c.minimized && (c.autoPhase == null || c.autoPhase == OtpAutoPhase.Fetching || c.autoPhase == OtpAutoPhase.Verifying)
+    // Collapsed but not being read from Gmail (failed, off, expired): the island just says "Enter OTP" and the time left.
+    val waiting = c.isActive && c.minimized && !working
     var done by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
     LaunchedEffect(OtpPrompt.autoDoneAt) {
-        if (OtpPrompt.autoDoneAt > 0L) { done = true; kotlinx.coroutines.delay(2600); done = false }
+        if (OtpPrompt.autoDoneAt > 0L) { open = false; done = true; kotlinx.coroutines.delay(2600); done = false }
     }
-    val scheme = MaterialTheme.colorScheme
-    val verifying = c.autoPhase == OtpAutoPhase.Verifying
+    LaunchedEffect(working) { if (!working) open = false }
+    val verifying = c.autoPhase == OtpAutoPhase.Verifying || c.activity == OtpActivity.Submitting
+    // One shape for every state: 28dp is a full pill at pill height and a soft rectangle when it has grown, so it only ever stretches.
+    val shape = RoundedCornerShape(28.dp)
+    val mode = when { waiting -> 3; !working -> 2; open -> 1; else -> 0 }
+    val ink = Color.White
     androidx.compose.animation.AnimatedVisibility(
-        working || done, modifier,
-        enter = androidx.compose.animation.slideInVertically { it } + fadeIn(tween(200)),
-        exit = androidx.compose.animation.slideOutVertically { it } + fadeOut(tween(160)),
+        working || waiting || done, modifier,
+        enter = androidx.compose.animation.slideInVertically(tween(320)) { -it } + androidx.compose.animation.scaleIn(tween(320), initialScale = 0.6f) + fadeIn(tween(200)),
+        exit = androidx.compose.animation.slideOutVertically(tween(240)) { -it } + androidx.compose.animation.scaleOut(tween(240), targetScale = 0.6f) + fadeOut(tween(160)),
     ) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(scheme.primaryContainer)
-                // Tapping the bar while it is working brings the full OTP prompt back.
-                .then(if (working) Modifier.clickable { OtpPrompt.reopen() } else Modifier)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            Modifier
+                // A timed fast-out-slow-in (not a spring): it moves the instant you tap, then eases to a soft stop, the same both ways.
+                .animateContentSize(tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                .clip(shape).background(Color.Black).border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                .then(if (working) Modifier.clickable { open = !open } else if (waiting) Modifier.clickable { OtpPrompt.reopen() } else Modifier),
         ) {
-            if (working) androidx.compose.material3.LoadingIndicator(Modifier.size(34.dp), color = scheme.onPrimaryContainer)
-            else Icon(Icons.Rounded.MarkEmailRead, null, Modifier.size(30.dp), tint = scheme.onPrimaryContainer)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    when { !working -> "OTP filled in for you"; verifying -> "Got it. Signing you in"; else -> "Fetching your OTP" },
-                    style = MaterialTheme.typography.titleSmall, color = scheme.onPrimaryContainer,
-                )
-                if (working) {
-                    Text("Reading it from your Gmail  ·  tap to open", style = MaterialTheme.typography.bodySmall, color = scheme.onPrimaryContainer.copy(alpha = 0.75f))
-                    Spacer(Modifier.height(6.dp))
-                    androidx.compose.material3.LinearWavyProgressIndicator(Modifier.fillMaxWidth(), color = scheme.onPrimaryContainer, trackColor = scheme.onPrimaryContainer.copy(alpha = 0.18f))
-                } else {
-                    Text("VSync did that, you did not have to type anything", style = MaterialTheme.typography.bodySmall, color = scheme.onPrimaryContainer.copy(alpha = 0.75f))
+            // The pill stretches into the card (and back) as one surface: the size springs, the content fades through inside it.
+            AnimatedContent(
+                mode, label = "otp-island",
+                transitionSpec = {
+                    (fadeIn(tween(240, delayMillis = 220)) togetherWith fadeOut(tween(150))) using
+                        // The surface itself stretches (see animateContentSize on the Box); the content only crossfades.
+                        androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() }
+                },
+            ) { m ->
+            if (m == 3) {
+                Row(Modifier.padding(start = 14.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.VpnKey, null, Modifier.size(20.dp), tint = ink)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Enter OTP", style = MaterialTheme.typography.labelLarge, color = ink)
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (c.remainingSeconds > 0) OtpChallenge.formatSeconds(c.remainingSeconds) else "expired", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.6f))
                 }
+            } else if (m == 2) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.MarkEmailRead, null, Modifier.size(20.dp), tint = Color(0xFF7BE0A0))
+                    Spacer(Modifier.width(10.dp))
+                    Text("OTP filled in", style = MaterialTheme.typography.labelLarge, color = ink)
+                }
+            } else if (m == 0) {
+                Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.LoadingIndicator(Modifier.size(26.dp), color = ink)
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (verifying) "Signing in" else "Fetching OTP", style = MaterialTheme.typography.labelLarge, color = ink)
+                    if (!verifying && c.remainingSeconds > 0) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(OtpChallenge.formatSeconds(c.remainingSeconds), style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.6f))
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.LoadingIndicator(Modifier.size(30.dp), color = ink)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(if (verifying) "Got it. Signing you in" else "Fetching your OTP", style = MaterialTheme.typography.titleSmall, color = ink)
+                            Text(
+                                if (verifying) "Entering the code for you." else "Reading the code VTOP emailed you. Nothing to type.",
+                                style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.7f),
+                            )
+                        }
+                        Icon(Icons.Rounded.KeyboardArrowDown, "Shrink", Modifier.size(26.dp).androidx_rotate(180f), tint = ink.copy(alpha = 0.7f))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    androidx.compose.material3.LinearWavyProgressIndicator(Modifier.fillMaxWidth(), color = ink, trackColor = ink.copy(alpha = 0.16f))
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Waiting up to ${OtpChallenge.formatSeconds(c.remainingSeconds)}", style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.6f), modifier = Modifier.weight(1f))
+                        TextAction("Cancel", color = Color(0xFFFF8A80)) { OtpPrompt.cancel() }
+                    }
+                }
+            }
             }
         }
     }
 }
+
+private fun Modifier.androidx_rotate(degrees: Float) = this.then(Modifier.rotate(degrees))
 
 /** The "we are reading your OTP" state: a breathing blob, a wavy bar and the time left. No typing. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)

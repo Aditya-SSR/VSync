@@ -20,6 +20,9 @@ static CONNECT_TIMEOUT_S: AtomicU32 = AtomicU32::new(15);
 static READ_RETRIES: AtomicU32 = AtomicU32::new(1);
 static PARALLEL: AtomicBool = AtomicBool::new(true);
 
+/// Debug builds only: where `capture` drops page bodies (never set in a release build).
+static CAPTURE_DIR: Mutex<Option<String>> = Mutex::new(None);
+
 static HTTP_REQUESTS: AtomicU64 = AtomicU64::new(0);
 static HTTP_RETRIES: AtomicU64 = AtomicU64::new(0);
 static CALLS: AtomicU64 = AtomicU64::new(0);
@@ -84,7 +87,28 @@ pub fn configure(json: &str) -> Result<(), String> {
     if let Some(b) = v.get("parallelFetches").and_then(Value::as_bool) {
         PARALLEL.store(b, Relaxed);
     }
+    // Only a debug build of the app ever sends this key: it is how page layouts get checked against the parsers.
+    if let Some(d) = v.get("captureDir").and_then(Value::as_str) {
+        if let Ok(mut g) = CAPTURE_DIR.lock() {
+            *g = if d.is_empty() { None } else { Some(d.to_string()) };
+        }
+    }
     Ok(())
+}
+
+/// True only while the debug capture folder is set (a debug build of the app).
+pub fn capture_enabled() -> bool {
+    CAPTURE_DIR.lock().map(|g| g.is_some()).unwrap_or(false)
+}
+
+/// Saves a read-only page body as `<dir>/<name>.html` when the debug capture folder is set; otherwise does nothing.
+pub fn capture(name: &str, body: &str) {
+    let dir = match CAPTURE_DIR.lock() { Ok(g) => g.clone(), Err(_) => None };
+    if let Some(d) = dir {
+        let safe: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
+        let _ = std::fs::create_dir_all(&d);
+        let _ = std::fs::write(std::path::Path::new(&d).join(format!("{safe}.html")), body);
+    }
 }
 
 /// Whether a failure is worth another try: the request probably never reached

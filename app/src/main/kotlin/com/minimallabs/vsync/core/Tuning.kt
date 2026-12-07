@@ -13,8 +13,11 @@ object Tuning {
         val parallel = p.parallelFetch && !p.lowData
         val retries = if (p.lowData) maxOf(p.readRetries, 2) else p.readRetries
         val timeout = if (p.lowData) maxOf(p.requestTimeoutSecs, 60) else p.requestTimeoutSecs
+        // Debug builds only: the scraper saves the outing pages it reads, so parsers can be checked against the real layout.
+        val dir = java.io.File(App.context.filesDir, "capture").absolutePath.replace('\\', '/')
+        val capture = if (com.minimallabs.vsync.BuildConfig.DEBUG) ""","captureDir":"$dir"""" else ""
         Engine.configure(
-            """{"requestTimeoutSecs":$timeout,"connectTimeoutSecs":${if (p.lowData) 25 else 15},"readRetries":$retries,"parallelFetches":$parallel}"""
+            """{"requestTimeoutSecs":$timeout,"connectTimeoutSecs":${if (p.lowData) 25 else 15},"readRetries":$retries,"parallelFetches":$parallel$capture}"""
         )
     }
 }

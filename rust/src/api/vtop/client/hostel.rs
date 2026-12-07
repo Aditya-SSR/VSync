@@ -8,7 +8,189 @@ use crate::api::vtop::{
     vtop_errors::{map_reqwest_error, map_response_read_error},
 };
 
+/// The two kinds of hostel leave VTOP now offers from one "General/Vacation Outing" menu entry.
+/// General outing is 1 to 15 days; vacation is up to 21 days. Both: mentor, then warden.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaveKind {
+    General,
+    Vacation,
+}
+
+impl LeaveKind {
+    fn page(self) -> &'static str {
+        match self {
+            LeaveKind::General => "StudentGeneralOuting",
+            LeaveKind::Vacation => "StudentVacationRequest",
+        }
+    }
+    fn save(self) -> &'static str {
+        match self {
+            LeaveKind::General => "saveGeneralOutingForm",
+            LeaveKind::Vacation => "saveVacationForm",
+        }
+    }
+    fn delete(self) -> &'static str {
+        match self {
+            LeaveKind::General => "deleteGeneralOutingInfo",
+            LeaveKind::Vacation => "deleteVacationInfo",
+        }
+    }
+    fn applied(self) -> &'static str {
+        match self {
+            LeaveKind::General => "Outing applied successfully. It is now waiting for your mentor's approval.",
+            LeaveKind::Vacation => "Vacation request submitted. It is now waiting for your mentor's approval.",
+        }
+    }
+    fn deleted(self) -> &'static str {
+        match self {
+            LeaveKind::General => "Outing request deleted successfully.",
+            LeaveKind::Vacation => "Vacation request deleted successfully.",
+        }
+    }
+}
+
 impl VtopClient {
+    /// The plain parameters VTOP's own leave pages post: id, token and the time.
+    fn leave_params(&self) -> VtopResult<String> {
+        Ok(format!(
+            "authorizedID={}&_csrf={}&x={}",
+            urlencoding::encode(&self.username),
+            self.session.get_csrf_token().ok_or(VtopError::SessionExpired)?,
+            urlencoding::encode(&chrono::Utc::now().to_rfc2822())
+        ))
+    }
+
+    /// Opens a leave page the way the website does: the "General/Vacation Outing" landing page first (the
+    /// menu click), then the chosen form page with plain parameters. The old `verifyMenu` call is refused
+    /// for these pages ("This menu is not available at present").
+    async fn open_leave_page(&mut self, kind: LeaveKind) -> VtopResult<String> {
+        let landing = format!("{}/vtop/hostel/StudentLeaveSelection", self.config.base_url);
+        let menu_body = format!(
+            "verifyMenu=true&_csrf={}&authorizedID={}&nocache=@(new Date().getTime())",
+            self.session.get_csrf_token().ok_or(VtopError::SessionExpired)?,
+            self.username
+        );
+        // The landing page only has to be visited; its body is not needed here.
+        let _ = self.post_form_with_session_retry(landing, menu_body).await?;
+        let url = format!("{}/vtop/hostel/{}", self.config.base_url, kind.page());
+        let params = self.leave_params()?;
+        let res = self.post_form_with_session_retry(url, params).await?;
+        read_body(res).await
+    }
+
+    /// The student's requests of one kind (general or vacation), newest as VTOP lists them.
+    pub async fn get_leave_reports(&mut self, kind: LeaveKind) -> VtopResult<Vec<GeneralOutingRecord>> {
+        if !self.session.is_authenticated() {
+            return Err(VtopError::SessionExpired);
+        }
+        let text = self.open_leave_page(kind).await?;
+        crate::api::tuning::capture(&format!("leave_list_{}", kind.page()), &text);
+        Ok(parser::hostel::general_outing_parser::parse_hostel_leave(text))
+    }
+
+    pub async fn get_vacation_outing_reports(&mut self) -> VtopResult<Vec<GeneralOutingRecord>> {
+        self.get_leave_reports(LeaveKind::Vacation).await
+    }
+
+    /// Submits a general or vacation request: reads the pre-filled form, then posts it like the page does.
+    /// Dates are `DD-MMM-YYYY` (e.g. `15-Dec-2026`), times `HH:MM`.
+    pub async fn submit_leave_form(
+        &mut self,
+        kind: LeaveKind,
+        out_place: String,
+        purpose_of_visit: String,
+        outing_date: String,
+        out_time: String,
+        in_date: String,
+        in_time: String,
+    ) -> VtopResult<String> {
+        if !self.session.is_authenticated() {
+            return Err(VtopError::SessionExpired);
+        }
+        let out_parts: Vec<&str> = out_time.split(':').collect();
+        let in_parts: Vec<&str> = in_time.split(':').collect();
+        if out_parts.len() != 2 || in_parts.len() != 2 {
+            return Err(VtopError::ParseError("Invalid time format. Expected HH:MM".to_string()));
+        }
+        // VTOP's form allows 20 characters in each of these.
+        let out_place: String = out_place.trim().chars().take(20).collect();
+        let purpose_of_visit: String = purpose_of_visit.trim().chars().take(20).collect();
+
+        let init_text = self.open_leave_page(kind).await?;
+        let form_info = parser::outing_form_parser::parse_outing_form(init_text)?;
+
+        let submit_url = format!("{}/vtop/hostel/{}", self.config.base_url, kind.save());
+        let submit_body = format!(
+            "authorizedID={}&LeaveId=&regNo={}&name={}&applicationNo={}&gender={}&hostelBlock={}&roomNo={}&placeOfVisit={}&purposeOfVisit={}&outDate={}&outTimeHr={}&outTimeMin={}&inDate={}&inTimeHr={}&inTimeMin={}&_csrf={}&x={}",
+            urlencoding::encode(&self.username),
+            urlencoding::encode(&form_info.registration_number),
+            urlencoding::encode(&form_info.name),
+            urlencoding::encode(&form_info.application_no),
+            urlencoding::encode(&form_info.gender),
+            urlencoding::encode(&form_info.hostel_block),
+            urlencoding::encode(&form_info.room_number),
+            urlencoding::encode(&out_place),
+            urlencoding::encode(&purpose_of_visit),
+            urlencoding::encode(&outing_date),
+            out_parts[0],
+            out_parts[1],
+            urlencoding::encode(&in_date),
+            in_parts[0],
+            in_parts[1],
+            self.session.get_csrf_token().ok_or(VtopError::SessionExpired)?,
+            urlencoding::encode(&chrono::Utc::now().to_rfc2822())
+        );
+        let submit_res = self
+            .client
+            .post(&submit_url)
+            .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .body(submit_body)
+            .send()
+            .await
+            .map_err(map_reqwest_error)?;
+        self.handle_session_check(&submit_res).await?;
+        let response_text = read_body(submit_res).await?;
+        Ok(parser::outing_response_parser::parse_outing_response(response_text, kind.applied()))
+    }
+
+    pub async fn submit_vacation_form(
+        &mut self,
+        out_place: String,
+        purpose_of_visit: String,
+        outing_date: String,
+        out_time: String,
+        in_date: String,
+        in_time: String,
+    ) -> VtopResult<String> {
+        self.submit_leave_form(LeaveKind::Vacation, out_place, purpose_of_visit, outing_date, out_time, in_date, in_time).await
+    }
+
+    /// Withdraws a request that has not been decided yet.
+    pub async fn delete_leave(&mut self, kind: LeaveKind, leave_id: String) -> VtopResult<String> {
+        if !self.session.is_authenticated() {
+            return Err(VtopError::SessionExpired);
+        }
+        let url = format!("{}/vtop/hostel/{}", self.config.base_url, kind.delete());
+        let body = format!("{}&LeaveId={}", self.leave_params()?, urlencoding::encode(&leave_id));
+        let res = self
+            .client
+            .post(&url)
+            .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .body(body)
+            .send()
+            .await
+            .map_err(map_reqwest_error)?;
+        self.handle_session_check(&res).await?;
+        let response_text = read_body(res).await?;
+        Ok(parser::outing_response_parser::parse_outing_response(response_text, kind.deleted()))
+    }
+
+    pub async fn delete_vacation_outing(&mut self, leave_id: String) -> VtopResult<String> {
+        self.delete_leave(LeaveKind::Vacation, leave_id).await
+    }
+
     /// Retrieves the student's general outing (day leave) records from VTOP.
     ///
     /// Fetches a list of all general outing applications submitted by the student, including
@@ -49,23 +231,7 @@ impl VtopClient {
     /// # }
     /// ```
     pub async fn get_general_outing_reports(&mut self) -> VtopResult<Vec<GeneralOutingRecord>> {
-        if !self.session.is_authenticated() {
-            return Err(VtopError::SessionExpired);
-        }
-        let url = format!("{}/vtop/hostel/StudentGeneralOuting", self.config.base_url);
-        let body = format!(
-            "verifyMenu=true&_csrf={}&authorizedID={}&nocache=@(new Date().getTime())",
-            self.session
-                .get_csrf_token()
-                .ok_or(VtopError::SessionExpired)?,
-            self.username
-        );
-
-        let res = self.post_form_with_session_retry(url, body).await?;
-
-        let text = read_body(res).await?;
-        let leave_data = parser::hostel::general_outing_parser::parse_hostel_leave(text);
-        Ok(leave_data)
+        self.get_leave_reports(LeaveKind::General).await
     }
 
     /// Downloads the PDF pass for a specific general outing application.
@@ -190,6 +356,7 @@ impl VtopClient {
         let res = self.post_form_with_session_retry(url, body).await?;
 
         let text = read_body(res).await?;
+        crate::api::tuning::capture("weekend_outing_list", &text);
         let hostel_data = parser::hostel::weekend_outing_parser::parse_weekend_outing(text);
         Ok(hostel_data)
     }
@@ -346,90 +513,7 @@ impl VtopClient {
         in_date: String,
         in_time: String,
     ) -> VtopResult<String> {
-        if !self.session.is_authenticated() {
-            return Err(VtopError::SessionExpired);
-        }
-
-        // Step 1: Fetch the form to get pre-filled student information
-        let init_url = format!("{}/vtop/hostel/StudentGeneralOuting", self.config.base_url);
-        let init_body = format!(
-            "verifyMenu=true&_csrf={}&authorizedID={}&nocache={}",
-            self.session
-                .get_csrf_token()
-                .ok_or(VtopError::SessionExpired)?,
-            self.username,
-            chrono::Utc::now().timestamp_millis()
-        );
-
-        let init_res = self
-            .client
-            .post(&init_url)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(init_body)
-            .send()
-            .await
-            .map_err(map_reqwest_error)?;
-
-        self.handle_session_check(&init_res).await?;
-        let init_text = read_body(init_res).await?;
-
-        // Parse the form to get student info
-        let form_info = parser::outing_form_parser::parse_outing_form(init_text)?;
-
-        // Step 2: Submit the form with complete data
-        // Split times into hours and minutes
-        let out_time_parts: Vec<&str> = out_time.split(':').collect();
-        let in_time_parts: Vec<&str> = in_time.split(':').collect();
-
-        if out_time_parts.len() != 2 || in_time_parts.len() != 2 {
-            return Err(VtopError::ParseError(
-                "Invalid time format. Expected HH:MM".to_string(),
-            ));
-        }
-
-        let submit_url = format!("{}/vtop/hostel/saveGeneralOutingForm", self.config.base_url);
-        let submit_body = format!(
-            "authorizedID={}&LeaveId=&regNo={}&name={}&applicationNo={}&gender={}&hostelBlock={}&roomNo={}&placeOfVisit={}&purposeOfVisit={}&outDate={}&outTimeHr={}&outTimeMin={}&inDate={}&inTimeHr={}&inTimeMin={}&parentContactNumber={}&_csrf={}&x={}",
-            urlencoding::encode(&self.username),
-            urlencoding::encode(&form_info.registration_number),
-            urlencoding::encode(&form_info.name),
-            urlencoding::encode(&form_info.application_no),
-            urlencoding::encode(&form_info.gender),
-            urlencoding::encode(&form_info.hostel_block),
-            urlencoding::encode(&form_info.room_number),
-            urlencoding::encode(&out_place),
-            urlencoding::encode(&purpose_of_visit),
-            urlencoding::encode(&outing_date),
-            out_time_parts[0],
-            out_time_parts[1],
-            urlencoding::encode(&in_date),
-            in_time_parts[0],
-            in_time_parts[1],
-            urlencoding::encode(&form_info.parent_contact_number),
-            self.session
-                .get_csrf_token()
-                .ok_or(VtopError::SessionExpired)?,
-            urlencoding::encode(&chrono::Utc::now().to_rfc2822())
-        );
-
-        let submit_res = self
-            .client
-            .post(&submit_url)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(submit_body)
-            .send()
-            .await
-            .map_err(map_reqwest_error)?;
-
-        self.handle_session_check(&submit_res).await?;
-        let response_text = read_body(submit_res).await?;
-
-        // Parse the HTML response to extract the success/error message
-        let parsed_message = parser::outing_response_parser::parse_outing_response(
-            response_text,
-            "Outing applied successfully. It is now waiting for your mentor's approval.",
-        );
-        Ok(parsed_message)
+        self.submit_leave_form(LeaveKind::General, out_place, purpose_of_visit, outing_date, out_time, in_date, in_time).await
     }
 
     /// Submits a new weekend outing application form to VTOP.
@@ -538,6 +622,7 @@ impl VtopClient {
 
         self.handle_session_check(&init_res).await?;
         let init_text = read_body(init_res).await?;
+        crate::api::tuning::capture("weekend_outing_form", &init_text);
 
         // Parse the form to get student info
         let form_info = parser::outing_form_parser::parse_outing_form(init_text)?;
@@ -643,46 +728,7 @@ impl VtopClient {
     /// # }
     /// ```
     pub async fn delete_general_outing(&mut self, leave_id: String) -> VtopResult<String> {
-        if !self.session.is_authenticated() {
-            return Err(VtopError::SessionExpired);
-        }
-
-        let url = format!(
-            "{}/vtop/hostel/deleteGeneralOutingInfo",
-            self.config.base_url
-        );
-        let body = format!(
-            "_csrf={}&LeaveId={}&authorizedID={}&x={}",
-            self.session
-                .get_csrf_token()
-                .ok_or(VtopError::SessionExpired)?,
-            urlencoding::encode(&leave_id),
-            urlencoding::encode(&self.username),
-            urlencoding::encode(&chrono::Utc::now().to_rfc2822())
-        );
-
-        let res = self
-            .client
-            .post(&url)
-            .header(
-                "Content-Type",
-                "application/x-www-form-urlencoded; charset=UTF-8",
-            )
-            .header("X-Requested-With", "XMLHttpRequest")
-            .body(body)
-            .send()
-            .await
-            .map_err(map_reqwest_error)?;
-
-        self.handle_session_check(&res).await?;
-        let response_text = read_body(res).await?;
-
-        // Parse the HTML response to extract the success/error message
-        let parsed_message = parser::outing_response_parser::parse_outing_response(
-            response_text,
-            "Outing request deleted successfully.",
-        );
-        Ok(parsed_message)
+        self.delete_leave(LeaveKind::General, leave_id).await
     }
 
     /// Deletes a weekend outing booking from VTOP.
@@ -762,5 +808,33 @@ impl VtopClient {
             "Outing request deleted successfully.",
         );
         Ok(parsed_message)
+    }
+
+    /// Debug builds only: fetches one read-only VTOP page and saves it to the capture folder, so parsers can be
+    /// written against the real layout. Refuses to run unless the app set that folder, and only `/vtop/` paths.
+    pub async fn debug_capture_page(&mut self, name: String, path: String, post: bool, plain: bool) -> VtopResult<String> {
+        if !crate::api::tuning::capture_enabled() || !path.starts_with("/vtop/") || path.contains("..") {
+            return Err(VtopError::ParseError("Page capture is not available".to_string()));
+        }
+        if !self.session.is_authenticated() {
+            return Err(VtopError::SessionExpired);
+        }
+        let url = format!("{}{}", self.config.base_url, path);
+        // `post` = menu style (verifyMenu), `plain` = the dashboard's own style (csrf, id, time).
+        let res = if post || plain {
+            let csrf = self.session.get_csrf_token().ok_or(VtopError::SessionExpired)?;
+            let body = if plain {
+                format!("_csrf={}&authorizedID={}&x={}", csrf, self.username, chrono::Utc::now().to_rfc2822())
+            } else {
+                format!("verifyMenu=true&_csrf={}&authorizedID={}&nocache=@(new Date().getTime())", csrf, self.username)
+            };
+            self.post_form_with_session_retry(url, body).await?
+        } else {
+            self.get_with_session_retry(url).await?
+        };
+        // Raw body on purpose (no menu-unavailable check): what VTOP actually said is the point.
+        let text = res.text().await.map_err(map_response_read_error)?;
+        crate::api::tuning::capture(&name, &text);
+        Ok(format!("{} bytes", text.len()))
     }
 }

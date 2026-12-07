@@ -98,6 +98,7 @@ import com.minimallabs.vsync.feature.auth.GmailOtpReader
 import com.minimallabs.vsync.feature.auth.GmailOtpStore
 import com.minimallabs.vsync.feature.auth.ImapOtpMailbox
 import com.minimallabs.vsync.feature.auth.MailboxSummary
+import com.minimallabs.vsync.feature.auth.OtpPrompt
 import com.minimallabs.vsync.feature.auth.OtpReaderException
 import com.minimallabs.vsync.feature.auth.SemesterYearList
 import com.minimallabs.vsync.feature.calendar.CalendarRepo
@@ -212,6 +213,10 @@ fun AccountTab() {
     val profile = App.user?.profile
     var confirmLogout by remember { mutableStateOf(false) }
     var pickSemester by remember { mutableStateOf(false) }
+    // Kept out of the sheet: the sheet steps aside while a verification code is asked for, then comes back with the result.
+    var switching by remember { mutableStateOf(false) }
+    var switchError by remember { mutableStateOf<String?>(null) }
+    var switchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var showProfiles by remember { mutableStateOf(false) }
 
     Page("", back = false) {
@@ -327,21 +332,33 @@ fun AccountTab() {
         else "Your saved data on this phone is removed.",
     ) { App.logout() }
 
-    if (pickSemester) {
+    // Switching semester can need a fresh login, and so a verification code. The code prompt lives in the activity window,
+    // which a ModalBottomSheet (its own window, with a scrim) covers: so while a code is asked for, the sheet steps aside.
+    val askingForCode = switching && OtpPrompt.state.isActive
+    if (pickSemester && !askingForCode) {
         val semesters = remember { Semesters.all() }
-        var busy by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf<String?>(null) }
-        ModalBottomSheet(onDismissRequest = { if (!busy) pickSemester = false }, containerColor = MaterialTheme.colorScheme.background) {
+        ModalBottomSheet(
+            // Always closable: leaving while it works abandons the switch (and a pending code) instead of trapping the student.
+            onDismissRequest = {
+                if (switching) {
+                    switchJob?.cancel(); switchJob = null
+                    OtpPrompt.cancel()
+                    switching = false
+                }
+                pickSemester = false
+            },
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Semester", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 4.dp))
-                error?.let { ErrorLine(it) }
-                if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                switchError?.let { ErrorLine(it) }
+                if (switching) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                 if (semesters.isEmpty()) Detail("No semesters saved. Try again after the next sync.")
                 else SemesterYearList(semesters, Semesters.selected()?.id) { s: SemesterInfo ->
-                    if (busy) return@SemesterYearList
+                    if (switching) return@SemesterYearList
                     val c = App.credentials ?: return@SemesterYearList
-                    busy = true; error = null
-                    scope.launch {
+                    switching = true; switchError = null
+                    switchJob = scope.launch {
                         try {
                             val fresh = if (DemoMode.isOn) App.user!! else AuthRepo.fetchAll(c.registrationNumber, c.password, s.id)
                             Semesters.select(s.id)
@@ -351,10 +368,13 @@ fun AccountTab() {
                             CalendarRepo.reset()
                             runCatching { CalendarRepo.ensureLoaded() }
                             pickSemester = false
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Throwable) {
-                            error = Failures.messageFor(e)
+                            switchError = Failures.messageFor(e)
                         } finally {
-                            busy = false
+                            switching = false
+                            switchJob = null
                         }
                     }
                 }

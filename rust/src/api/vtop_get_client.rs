@@ -728,3 +728,32 @@ pub async fn handle_login_otp(client: &mut VtopClient, otp_code: String) -> Resu
 pub async fn handle_login_otp_resend(client: &mut VtopClient) -> Result<(), VtopError> {
     client.resend_login_otp().await
 }
+
+/// Debug builds only: see `VtopClient::debug_capture_page`.
+pub async fn debug_capture_page(client: &mut VtopClient, name: String, path: String, post: bool, plain: bool) -> Result<String, VtopError> {
+    client.debug_capture_page(name, path, post, plain).await
+}
+
+pub async fn fetch_vacation_outing_reports(client: &mut VtopClient) -> Result<String, VtopError> {
+    let records = client.get_vacation_outing_reports().await?;
+    serde_json::to_string(&records)
+        .map_err(|e| VtopError::ParseError(format!("Failed to serialize vacation outing data: {}", e)))
+}
+
+pub async fn submit_vacation_outing_form(
+    client: &mut VtopClient,
+    out_place: String,
+    purpose_of_visit: String,
+    outing_date: String,
+    out_time: String,
+    in_date: String,
+    in_time: String,
+) -> Result<String, VtopError> {
+    client
+        .submit_vacation_form(out_place, purpose_of_visit, outing_date, out_time, in_date, in_time)
+        .await
+}
+
+pub async fn delete_vacation_outing(client: &mut VtopClient, leave_id: String) -> Result<String, VtopError> {
+    client.delete_vacation_outing(leave_id).await
+}

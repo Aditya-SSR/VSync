@@ -95,25 +95,52 @@ object OutingRules {
         return false
     }
 
-    fun statusLabel(status: String): String = when (status.trim().lowercase()) {
-        "leave request accepted", "outing request accepted" -> "Approved"
-        "waiting for warden's approval", "waiting for mentor's approval" -> "Pending"
-        "rejected" -> "Rejected"
-        else -> status.ifBlank { "Unknown" }
+    fun statusLabel(status: String): String {
+        val t = status.trim().lowercase()
+        return when {
+            t.isEmpty() -> "Unknown"
+            "reject" in t || "denied" in t || "declined" in t -> "Rejected"
+            "accepted" in t || "approved" in t -> "Approved"
+            "waiting" in t || "pending" in t -> "Pending"
+            else -> status.trim()
+        }
+    }
+
+    /** How far a request has got: 0 = with the mentor, 1 = with the warden, 2 = approved; -1 = not moving (rejected/unknown). */
+    fun stage(status: String): Int {
+        val t = status.trim().lowercase()
+        return when {
+            statusLabel(status) == "Approved" -> 2
+            statusLabel(status) == "Pending" -> if ("warden" in t) 1 else 0
+            else -> -1
+        }
     }
 }
 
+/** General outing is 1 to 15 days; vacation is up to 21 days. Both go mentor, then warden. */
+enum class LeaveKind(val title: String, val maxDays: Int, val submitMethod: String, val listMethod: String, val deleteMethod: String, val cacheKey: String) {
+    General("General", 15, "submit_general_outing", "general_outing_reports", "delete_general_outing", "outing:general"),
+    Vacation("Vacation", 21, "submit_vacation_outing", "vacation_outing_reports", "delete_vacation_outing", "outing:vacation"),
+}
+
 object OutingRepo {
-    fun cachedGeneral(): List<GeneralOuting>? = App.store.cacheGet("outing:general")?.first?.let { runCatching { AppJson.decodeFromString<List<GeneralOuting>>(it) }.getOrNull() }
+    fun cached(kind: LeaveKind): List<GeneralOuting>? =
+        App.store.cacheGet(kind.cacheKey)?.first?.let { runCatching { AppJson.decodeFromString<List<GeneralOuting>>(it) }.getOrNull() }
+    fun cachedGeneral(): List<GeneralOuting>? = cached(LeaveKind.General)
     fun cachedWeekend(): List<WeekendOuting>? = App.store.cacheGet("outing:weekend")?.first?.let { runCatching { AppJson.decodeFromString<List<WeekendOuting>>(it) }.getOrNull() }
 
-    suspend fun general(): List<GeneralOuting> {
-        val rows: List<GeneralOuting> = if (DemoMode.isOn) DemoMode.section("general_outing_reports")
-        else AppJson.decodeFromString(App.vtop { it.text("general_outing_reports") })
-        if (!DemoMode.isOn) App.store.cachePut("outing:general", AppJson.encodeToString(rows))
-        CalendarRepo.outings = rows
+    suspend fun leave(kind: LeaveKind): List<GeneralOuting> {
+        val rows: List<GeneralOuting> = when {
+            DemoMode.isOn && kind == LeaveKind.General -> DemoMode.section("general_outing_reports")
+            DemoMode.isOn -> emptyList()
+            else -> AppJson.decodeFromString(App.vtop { it.text(kind.listMethod) })
+        }
+        if (!DemoMode.isOn) App.store.cachePut(kind.cacheKey, AppJson.encodeToString(rows))
+        if (kind == LeaveKind.General) CalendarRepo.outings = rows
         return rows
     }
+
+    suspend fun general(): List<GeneralOuting> = leave(LeaveKind.General)
 
     suspend fun weekend(): List<WeekendOuting> {
         val rows: List<WeekendOuting> = if (DemoMode.isOn) DemoMode.section("weekend_outing_reports")
@@ -135,8 +162,12 @@ private fun statusColor(status: String): Color = when (OutingRules.statusLabel(s
 fun OutingPage() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Page("Outing") {
-        Segmented(listOf("General", "Weekend"), tab) { tab = it }
-        if (tab == 0) GeneralTab() else WeekendTab()
+        Segmented(listOf("General", "Vacation", "Weekend"), tab) { tab = it }
+        when (tab) {
+            0 -> LeaveTab(LeaveKind.General)
+            1 -> LeaveTab(LeaveKind.Vacation)
+            else -> WeekendTab()
+        }
     }
 }
 
@@ -163,17 +194,40 @@ private fun SubmitRow(busy: Boolean, onClear: () -> Unit, onSubmit: () -> Unit) 
     }
 }
 
+/** The three steps a request goes through, lit up as far as it has got. */
 @Composable
-private fun GeneralTab() {
+private fun Stages(status: String) {
+    val stage = OutingRules.stage(status)
+    if (stage < 0) return
+    val labels = listOf("Mentor", "Warden", "Approved")
+    val st = LocalStatus.current
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        labels.forEachIndexed { i, l ->
+            val done = i < stage || (stage == 2 && i == 2)
+            val active = i == stage && stage < 2
+            Pill(
+                l,
+                color = when { done -> st.success; active -> st.warning; else -> MaterialTheme.colorScheme.onSurfaceVariant },
+                container = when { done -> st.successContainer; active -> st.warningContainer; else -> MaterialTheme.colorScheme.surfaceContainerHigh },
+            )
+        }
+    }
+}
+
+private const val VTOP_FIELD_MAX = 20
+
+@Composable
+private fun LeaveTab(kind: LeaveKind) {
     val scope = rememberCoroutineScope()
-    var place by rememberSaveable { mutableStateOf("") }
-    var purpose by rememberSaveable { mutableStateOf("") }
-    var from by remember { mutableStateOf<LocalDateTime?>(null) }
-    var to by remember { mutableStateOf<LocalDateTime?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val history = rememberLoader(OutingRepo.cachedGeneral())
-    LaunchedEffect(Unit) { history.run { OutingRepo.general() } }
+    var place by rememberSaveable(kind) { mutableStateOf("") }
+    var purpose by rememberSaveable(kind) { mutableStateOf("") }
+    var from by remember(kind) { mutableStateOf<LocalDateTime?>(null) }
+    var to by remember(kind) { mutableStateOf<LocalDateTime?>(null) }
+    var error by remember(kind) { mutableStateOf<String?>(null) }
+    var busy by remember(kind) { mutableStateOf(false) }
+    val history = rememberLoader(OutingRepo.cached(kind))
+    LaunchedEffect(kind) { history.run { OutingRepo.leave(kind) } }
+    val general = kind == LeaveKind.General
 
     fun submit() {
         val f = from; val t = to
@@ -184,6 +238,10 @@ private fun GeneralTab() {
             t == null -> "Please pick the day and time you are back"
             !OutingRules.timeAllowed(f) || !OutingRules.timeAllowed(t) -> "Please select a time between 06:00 AM and 10:00 PM"
             !t.isAfter(f) -> "You must be back after the time you leave"
+            general && f.isBefore(LocalDateTime.now().plusHours(24)) -> "The leaving time must be at least 24 hours from now"
+            general && f.toLocalDate().isAfter(LocalDate.now().plusDays(30)) -> "You can apply up to 30 days ahead"
+            java.time.temporal.ChronoUnit.DAYS.between(f.toLocalDate(), t.toLocalDate()) + 1 > kind.maxDays ->
+                "${kind.title} leave can be at most ${kind.maxDays} days"
             else -> null
         }
         if (error != null || f == null || t == null) return
@@ -191,10 +249,10 @@ private fun GeneralTab() {
         scope.launch {
             try {
                 val hhmm = DateTimeFormatter.ofPattern("HH:mm")
-                val reply = App.vtop { it.text("submit_general_outing", place.trim(), purpose.trim(), f.format(VTOP_DAY), f.format(hhmm), t.format(VTOP_DAY), t.format(hhmm)) }
-                App.toast(reply.ifBlank { "Outing request submitted." })
+                val reply = App.vtop { it.text(kind.submitMethod, place.trim(), purpose.trim(), f.format(VTOP_DAY), f.format(hhmm), t.format(VTOP_DAY), t.format(hhmm)) }
+                App.toast(reply.ifBlank { "Request submitted." })
                 place = ""; purpose = ""; from = null; to = null
-                history.run { OutingRepo.general() }
+                history.run { OutingRepo.leave(kind) }
             } catch (e: Throwable) {
                 error = Failures.messageFor(e)
             } finally {
@@ -205,26 +263,32 @@ private fun GeneralTab() {
 
     AppCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionTitle("Where to")
-            OutlinedTextField(place, { place = it }, label = { Text("Place of visit") }, placeholder = { Text("Where are you going?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(purpose, { purpose = it }, label = { Text("Purpose of visit") }, placeholder = { Text("Why are you going?") }, modifier = Modifier.fillMaxWidth())
+            SectionTitle(if (general) "General outing" else "Vacation")
+            Muted(if (general) "1 to 15 days. Your mentor approves first, then your warden." else "Up to 21 days. Your mentor approves first, then your warden.")
+            OutlinedTextField(place, { place = it.take(VTOP_FIELD_MAX) }, label = { Text("Place of visit") }, singleLine = true,
+                supportingText = { Text("${place.length}/$VTOP_FIELD_MAX") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(purpose, { purpose = it.take(VTOP_FIELD_MAX) }, label = { Text("Purpose of visit") }, singleLine = true,
+                supportingText = { Text("${purpose.length}/$VTOP_FIELD_MAX") }, modifier = Modifier.fillMaxWidth())
             SectionTitle("When")
             val today = LocalDate.now()
-            MomentField("Leaving", from, allowedDate = { !it.isBefore(today) }) { from = it }
-            MomentField("Back", to, allowedDate = { !it.isBefore(from?.toLocalDate() ?: today) }) { to = it }
-            Muted("Leaving and returning must be between 6:00 AM and 10:00 PM.")
+            MomentField("Leaving", from, allowedDate = { !it.isBefore(today) && (!general || !it.isAfter(today.plusDays(30))) }) { from = it; if (to != null && !to!!.isAfter(it)) to = null }
+            MomentField("Back", to, allowedDate = {
+                val start = from?.toLocalDate() ?: today
+                !it.isBefore(start) && !it.isAfter(start.plusDays((kind.maxDays - 1).toLong()))
+            }) { to = it }
+            Muted("Leaving and returning must be between 6:00 AM and 10:00 PM." + if (general) " Leave at least 24 hours ahead." else "")
             error?.let { ErrorLine(it) }
             SubmitRow(busy, { place = ""; purpose = ""; from = null; to = null; error = null }) { submit() }
         }
     }
-    SectionTitle("History")
+    SectionTitle("Your requests")
     val rows = history.value
     when {
         rows == null && history.error != null -> ErrorLine(history.error!!)
         rows == null -> CenterLoader()
-        rows.isEmpty() -> Muted("No general outing requests yet.")
+        rows.isEmpty() -> Muted("No ${kind.title.lowercase()} requests yet.")
         else -> for (o in rows) {
-            var confirm by remember(o.leaveId) { mutableStateOf(false) }
+            var confirm by remember(o.leaveId, o.fromDate) { mutableStateOf(false) }
             AppCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(o.placeOfVisit, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -232,20 +296,22 @@ private fun GeneralTab() {
                 }
                 Muted(o.purposeOfVisit)
                 Spacer(Modifier.height(6.dp))
-                KeyValue("Leaving", "${o.fromDate} ${o.fromTime}")
-                KeyValue("Back", "${o.toDate} ${o.toTime}")
+                KeyValue("Leaving", "${o.fromDate.substringBefore(' ')} ${o.fromTime}")
+                KeyValue("Back", "${o.toDate.substringBefore(' ')} ${o.toTime}")
+                Spacer(Modifier.height(6.dp))
+                Stages(o.status)
                 Row {
                     if (o.canDownload) TextButton(onClick = {
-                        scope.launch { Files.fetchSaveOpen("general_outing_${o.leaveId}", "General Outing Pass", "pdf") { App.vtop { c -> c.bytes("general_outing_pdf", o.leaveId) } } }
+                        scope.launch { Files.fetchSaveOpen("${kind.title.lowercase()}_outing_${o.leaveId}", "${kind.title} Outing Pass", "pdf") { App.vtop { c -> c.bytes("general_outing_pdf", o.leaveId) } } }
                     }) { Text("Download pass") }
                     if (o.leaveId.isNotBlank() && OutingRules.statusLabel(o.status) == "Pending") TextButton(onClick = { confirm = true }) { Text("Cancel request", color = LocalStatus.current.danger) }
                 }
             }
-            if (confirm) ConfirmDialog("Cancel this outing request?", { confirm = false }) {
+            if (confirm) ConfirmDialog("Cancel this request?", { confirm = false }) {
                 scope.launch {
-                    try { App.toast(App.vtop { it.text("delete_general_outing", o.leaveId) }.ifBlank { "Request cancelled." }) }
+                    try { App.toast(App.vtop { it.text(kind.deleteMethod, o.leaveId) }.ifBlank { "Request cancelled." }) }
                     catch (e: Throwable) { App.toast(Failures.messageFor(e)) }
-                    history.run { OutingRepo.general() }
+                    history.run { OutingRepo.leave(kind) }
                 }
             }
         }
