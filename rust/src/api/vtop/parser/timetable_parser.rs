@@ -8,6 +8,81 @@ pub fn parse_timetable(html: String) -> Timetable {
     parse_timetable_direct(html)
 }
 
+/// Where each field of the registration table sits. VTOP has added columns before (the
+/// leading "Select" checkbox shifted everything right by one), so positions are read
+/// from the `<th>` header names, with the old fixed positions as the fallback.
+#[derive(Clone, Copy)]
+struct RegColumns {
+    course: usize,
+    credits: usize,
+    class_nbr: usize,
+    slot_venue: usize,
+    faculty: usize,
+}
+
+impl Default for RegColumns {
+    fn default() -> Self {
+        Self {
+            course: 2,
+            credits: 3,
+            class_nbr: 6,
+            slot_venue: 7,
+            faculty: 8,
+        }
+    }
+}
+
+fn detect_reg_columns(document: &Html) -> RegColumns {
+    let tables = Selector::parse("table").unwrap();
+    let heads = Selector::parse("th").unwrap();
+    for table in document.select(&tables) {
+        let names: Vec<String> = table
+            .select(&heads)
+            .map(|th| {
+                th.text()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .to_lowercase()
+            })
+            .collect();
+        if names.len() < 8 {
+            continue;
+        }
+        let find = |pred: &dyn Fn(&str) -> bool| names.iter().position(|n| pred(n));
+        let course = find(&|n| n == "course");
+        let credits = find(&|n| n == "l t p j c" || n.contains("credit"));
+        let class_nbr = find(&|n| n.contains("class nbr") || n.contains("class number"));
+        let slot_venue = find(&|n| n.starts_with("slot"));
+        let faculty = find(&|n| n.contains("faculty"));
+        if let (Some(course), Some(credits), Some(class_nbr), Some(slot_venue), Some(faculty)) =
+            (course, credits, class_nbr, slot_venue, faculty)
+        {
+            return RegColumns {
+                course,
+                credits,
+                class_nbr,
+                slot_venue,
+                faculty,
+            };
+        }
+    }
+    RegColumns::default()
+}
+
+/// A cell's text with every run of whitespace (tabs, newlines, indentation between
+/// `<div>`s) collapsed to a single space.
+fn cell_text(cell: &scraper::ElementRef) -> String {
+    cell.text()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The kind of a course part, from the end of its course cell:
 /// `"CSE2001 - Data Structures ( Embedded Theory )"` gives `"Embedded Theory"`.
 ///
@@ -91,27 +166,20 @@ fn parse_timetable_direct(html: String) -> Timetable {
     let mut table = document.select(&table_selector);
     let mut day = "".to_string();
 
+    let cols = detect_reg_columns(&document);
+    let widest = [cols.course, cols.credits, cols.class_nbr, cols.slot_venue, cols.faculty]
+        .into_iter()
+        .max()
+        .unwrap_or(8);
+
     // First pass: extract course names, codes and faculty information
     if let Some(document) = table.next() {
         for row in document.select(&rows_selector) {
             let cells: Vec<_> = row.select(&Selector::parse("td").unwrap()).collect();
-            if cells.len() > 8 {
-                // Extract Class Nbr from column 6 (index 6)
-                let class_nbr = cells[6]
-                    .text()
-                    .collect::<Vec<_>>()
-                    .join("")
-                    .trim()
-                    .replace("\t", "")
-                    .replace("\n", "");
+            if cells.len() > widest {
+                let class_nbr = cell_text(&cells[cols.class_nbr]);
 
-                let cname = cells[2]
-                    .text()
-                    .collect::<Vec<_>>()
-                    .join("")
-                    .trim()
-                    .replace("\t", "")
-                    .replace("\n", "");
+                let cname = cell_text(&cells[cols.course]);
                 let tep = cname
                     .split(" - ")
                     .filter(|k| !k.is_empty())
@@ -137,7 +205,7 @@ fn parse_timetable_direct(html: String) -> Timetable {
                     // Credits: the last number of the "L T P J C" line in column 3.
                     // Read for every course row, not only ones with a class number.
                     if let Some(credit) = cells
-                        .get(3)
+                        .get(cols.credits)
                         .map(|cell| cell.text().collect::<Vec<_>>().join(" "))
                         .and_then(|line| {
                             line.split_whitespace().last().map(|t| t.to_string())
@@ -155,7 +223,7 @@ fn parse_timetable_direct(html: String) -> Timetable {
                         .any(|c| c.course_code == code && c.course_type == kind)
                     {
                         let credits = cells
-                            .get(3)
+                            .get(cols.credits)
                             .map(|cell| cell.text().collect::<Vec<_>>().join(" "))
                             .and_then(|line| line.split_whitespace().last().map(|t| t.to_string()))
                             .filter(|token| token.parse::<f64>().is_ok())
@@ -174,20 +242,12 @@ fn parse_timetable_direct(html: String) -> Timetable {
                         let course_key = format!("{}_{}", code, course_type);
                         course_to_class_nbr.insert(course_key.clone(), class_nbr.clone());
 
-                        // Extract slot and venue information from column 7 (index 7)
-                        if cells.len() > 7 {
-                            let _slot_venue_text = cells[7]
-                                .text()
-                                .collect::<Vec<_>>()
-                                .join("")
-                                .trim()
-                                .replace("\t", "")
-                                .replace("\n", "");
-
-                            // Parse slot and venue from the combined text
-                            // Format is typically "SLOT - VENUE" where they might be in separate <p> tags
-                            let paragraphs: Vec<_> =
-                                cells[7].select(&Selector::parse("p").unwrap()).collect();
+                        // Slot and venue sit in one cell, as two blocks (<p> on older
+                        // pages, <div> now): "SLOT -" then "VENUE".
+                        {
+                            let paragraphs: Vec<_> = cells[cols.slot_venue]
+                                .select(&Selector::parse("p, div").unwrap())
+                                .collect();
                             if paragraphs.len() >= 2 {
                                 // The slot paragraph can span several indented lines
                                 // (e.g. "L23+L24\n   - "), so collapse all whitespace
@@ -217,14 +277,7 @@ fn parse_timetable_direct(html: String) -> Timetable {
                     }
                 }
 
-                // Extract faculty information from column 8 (index 8)
-                let faculty_info = cells[8]
-                    .text()
-                    .collect::<Vec<_>>()
-                    .join("")
-                    .trim()
-                    .replace("\t", "")
-                    .replace("\n", "");
+                let faculty_info = cell_text(&cells[cols.faculty]);
 
                 // Extract faculty name (before the dash and department)
                 if !faculty_info.is_empty() && faculty_info != "Project" && !class_nbr.is_empty() {
