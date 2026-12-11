@@ -63,6 +63,11 @@ import kotlin.math.absoluteValue
 
 private const val SLIDES = 5
 
+/** Which intro slide is showing, kept outside the screen so a style switch (Pixel <-> Dot) does not send it back to page 1. */
+internal object OnboardingProgress {
+    var page: Int = 0
+}
+
 private class Glance(val label: String, val icon: ImageVector, val blob: Blob)
 
 private val GLANCE = listOf(
@@ -78,10 +83,13 @@ private val GLANCE = listOf(
  */
 @Composable
 fun OnboardingScreen(onDone: (() -> Unit)? = null) {
-    val pager = rememberPagerState { SLIDES }
+    if (App.prefs.uiStyle == "dot") { DotOnboardingScreen(onDone); return }
+    val pager = rememberPagerState(initialPage = OnboardingProgress.page) { SLIDES }
     val scope = rememberCoroutineScope()
     val ticks = rememberTicks()
-    fun finish() { App.updatePrefs { it.copy(setupSeen = true, onboardingSeen = true) }; onDone?.invoke() }
+    // Picking a style on the look slide swaps this whole screen for the other style's; the page carries over.
+    androidx.compose.runtime.LaunchedEffect(pager.currentPage) { OnboardingProgress.page = pager.currentPage }
+    fun finish() { OnboardingProgress.page = 0; App.updatePrefs { it.copy(setupSeen = true, onboardingSeen = true) }; onDone?.invoke() }
     GlassRoot {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp)) {
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -173,8 +181,15 @@ private fun AtAGlance() = Centered {
 @Composable
 private fun PickLook() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        Heading("Pick your look", "Colours change as you tap. Auto picks Rose or Cobalt to match your phone.")
-        PalettePicker(Modifier.padding(horizontal = 4.dp))
+        val dot = App.prefs.uiStyle == "dot"
+        Heading("Pick your look", "Choose a style, then colours and mode. It changes as you tap.")
+        com.minimallabs.vsync.ui.Segmented(listOf("Pixel", "Dot"), if (dot) 1 else 0) { i -> App.updatePrefs { it.withStyle(if (i == 1) "dot" else "pixel") } }
+        Detail(
+            if (dot) "Dot is in beta and experimental, so expect some rough edges. It starts in dark mode and uses no palette."
+            else "Pixel: Material colours and soft shapes. Auto picks Rose in light and Cobalt in dark.",
+            Modifier.padding(horizontal = 4.dp), center = true,
+        )
+        if (!dot) PalettePicker(Modifier.padding(horizontal = 4.dp))
         ThemeModeControl()
         Spacer(Modifier.height(8.dp))
     }

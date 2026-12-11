@@ -30,6 +30,12 @@ data class Prefs(
     val bypassWeekendOutingRestriction: Boolean = false,
     /** Palette key (see `AccentThemes`): "pixel" is Auto (Rose in light mode, Cobalt in dark). Old values fall back to it. */
     val appTheme: String = "pixel",
+    /** Interface style: "pixel" (Material, default) or "dot" (monochrome, dot-matrix inspired). */
+    val uiStyle: String = "pixel",
+    /** The one-time "Choose your style" screen has been answered (false for everyone until they continue past it). */
+    val styleAsked: Boolean = false,
+    /** Body face of the Dot style: "roboto", "jetbrains" or "geist". */
+    val dotFont: String = "geist",
     val fontScale: Double = 1.2,
     val lastSync: Long? = null,
     val attendanceLastSync: Long? = null,
@@ -50,7 +56,7 @@ data class Prefs(
     val classStackEnabled: Boolean = false,
     /** Liquid glass throughout the app (Appearance). */
     val liquidGlass: Boolean = true,
-    val followSystemTheme: Boolean = true,
+    val followSystemTheme: Boolean = false, // retired: the app is Dark or Light only
     val onboardingSeen: Boolean = false,
     /** The Pixel onboarding (look + feature switches) has been shown. */
     val setupSeen: Boolean = false,

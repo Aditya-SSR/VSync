@@ -160,6 +160,7 @@ private fun statusColor(status: String): Color = when (OutingRules.statusLabel(s
 
 @Composable
 fun OutingPage() {
+    if (App.prefs.uiStyle == "dot") { DotOutingPage(); return }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Page("Outing") {
         Segmented(listOf("General", "Vacation", "Weekend"), tab) { tab = it }
@@ -424,6 +425,7 @@ private fun WeekendTab() {
 
 @Composable
 fun ConfirmDialog(title: String, onDismiss: () -> Unit, confirmLabel: String = "Yes", text: String? = null, onConfirm: () -> Unit) {
+    if (App.prefs.uiStyle == "dot") { DotConfirmDialog(title, onDismiss, confirmLabel, text, onConfirm); return }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

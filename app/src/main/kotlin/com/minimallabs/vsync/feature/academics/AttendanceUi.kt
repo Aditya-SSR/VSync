@@ -126,6 +126,7 @@ fun PercentRing(percent: Int, color: Color, size: Dp = 54.dp, stroke: Dp = 4.dp,
 
 @Composable
 fun AttendancePage() {
+    if (App.prefs.uiStyle == "dot") { DotAttendancePage(); return }
     val nav = LocalNav.current
     val ticks = rememberTicks()
     val loader = rememberLoader<List<Attendance>>()
@@ -223,6 +224,7 @@ private fun AttendanceCard(a: Attendance, animate: Boolean = true, onClick: () -
 /** One course: where it stands, a what-if (attend / skip N more), classes left, and day-wise history. */
 @Composable
 fun AttendanceCalculatorPage(a: Attendance) {
+    if (App.prefs.uiStyle == "dot") { DotAttendanceCalculatorPage(a); return }
     val base = AttendanceStanding.of(a)
     var extraAttended by rememberSaveable { mutableIntStateOf(0) }
     var extraSkipped by rememberSaveable { mutableIntStateOf(0) }

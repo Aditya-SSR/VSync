@@ -157,7 +157,9 @@ impl VtopClient {
         );
         let res = self.post_form_with_session_retry(url, body).await?;
         let text = read_body(res).await?;
-        Ok(parser::timetable_parser::parse_timetable(text))
+        let timetable = parser::timetable_parser::parse_timetable(text);
+        parser::canary::check_timetable(&timetable)?;
+        Ok(timetable)
     }
 
     /// Retrieves the attendance summary for all courses in a specific semester.
@@ -222,7 +224,9 @@ impl VtopClient {
         );
         let res = self.post_form_with_session_retry(url, body).await?;
         let text = read_body(res).await?;
-        Ok(parser::attendance_parser::parse_attendance(text))
+        let records = parser::attendance_parser::parse_attendance(text.clone());
+        parser::canary::check_attendance(&text, &records)?;
+        Ok(records)
     }
 
     /// Retrieves detailed attendance records for a specific course.
@@ -396,7 +400,8 @@ impl VtopClient {
         let text = read_body(res).await?;
 
         let has_capstone = parser::attendance_parser::has_capstone_attendance(&text);
-        let records = parser::attendance_parser::parse_attendance(text);
+        let records = parser::attendance_parser::parse_attendance(text.clone());
+        parser::canary::check_attendance(&text, &records)?;
 
         let capstone = if has_capstone {
             // Course attendance is already parsed and correct; do not let a
@@ -479,7 +484,9 @@ impl VtopClient {
 
         let text = read_body(res).await?;
 
-        Ok(parser::marks_parser::parse_marks(text))
+        let marks = parser::marks_parser::parse_marks(text);
+        parser::canary::check_marks(&marks)?;
+        Ok(marks)
     }
 
     /// Retrieves the examination schedule for all courses in a specific semester.
@@ -554,7 +561,9 @@ impl VtopClient {
             })
             .await?;
         let text = read_body(res).await?;
-        Ok(parser::exam_schedule_parser::parse_schedule(text))
+        let exams = parser::exam_schedule_parser::parse_schedule(text);
+        parser::canary::check_exam_schedule(&exams)?;
+        Ok(exams)
     }
 
     /// Retrieves the digital assignments for all courses in a specific semester.

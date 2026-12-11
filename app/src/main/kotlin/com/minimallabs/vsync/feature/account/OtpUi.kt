@@ -87,7 +87,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** What the last mailbox check found, in plain words. */
-private fun seenLine(s: MailboxSummary): String {
+internal fun seenLine(s: MailboxSummary): String {
     if (s.count == 0) return "No email from VTOP in your Inbox in the last 30 days. The next code will be picked up when it arrives."
     val count = "${s.count} VTOP email${if (s.count == 1) "" else "s"} in your Inbox in the last 30 days"
     val latest = s.latest ?: return "Found $count."
@@ -103,6 +103,7 @@ private fun seenLine(s: MailboxSummary): String {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OtpAutofetchPage() {
+    if (com.minimallabs.vsync.core.App.prefs.uiStyle == "dot") { DotOtpPage(); return }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ticks = rememberTicks()

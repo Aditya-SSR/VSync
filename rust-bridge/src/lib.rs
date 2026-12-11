@@ -180,6 +180,7 @@ fn encode(result: Result<Out, VtopError>) -> Vec<u8> {
             let detail = match &e {
                 VtopError::AuthenticationFailed(m)
                 | VtopError::ParseError(m)
+                | VtopError::LayoutChanged(m)
                 | VtopError::ConfigurationError(m) => m.clone(),
                 _ => String::new(),
             };

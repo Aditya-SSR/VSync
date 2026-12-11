@@ -129,7 +129,7 @@ import java.util.Locale
 
 // ------------------------------------------------------------------ hub
 
-private class Tile(val icon: ImageVector, val title: String, val hint: String? = null, val open: @Composable () -> Unit)
+internal class Tile(val icon: ImageVector, val title: String, val hint: String? = null, val open: @Composable () -> Unit)
 
 /**
  * The hub as a bento grid: the first [featured] tiles are wide cards (with a live hint), the rest
@@ -209,13 +209,16 @@ fun AcademicsTab() {
         if (!p.hideOpenVtop) add(Tile(Lucide.Globe, "Open VTOP") { VtopWebViewPage() })
         add(Tile(Lucide.Ellipsis, "More") { MorePage() })
     }
-    TabScreen("Academics") {
+    if (p.uiStyle == "dot") {
+        Page("", back = false) { DotAcademics(tiles) }
+    } else TabScreen("Academics") {
         TileGrid(tiles, featured = 2)
     }
 }
 
 @Composable
 fun MorePage() {
+    if (App.prefs.uiStyle == "dot") { DotMorePage(); return }
     Page("More") {
         TileGrid(
             listOf(
@@ -252,12 +255,12 @@ object MarksRepo {
 }
 
 /** What a course has earned so far, in weightage points. */
-private class MarkStats(val got: Double, val max: Double, val posted: Int, val total: Int) {
+internal class MarkStats(val got: Double, val max: Double, val posted: Int, val total: Int) {
     val fraction: Float get() = if (max > 0) (got / max).toFloat().coerceIn(0f, 1f) else 0f
     val percent: Int get() = Math.round(fraction * 100)
 }
 
-private fun statsOf(m: Mark): MarkStats = MarkStats(
+internal fun statsOf(m: Mark): MarkStats = MarkStats(
     got = m.details.sumOf { it.weightageMark.trim().toDoubleOrNull() ?: 0.0 },
     max = m.details.sumOf { it.weightage.trim().toDoubleOrNull() ?: 0.0 },
     posted = m.details.count { it.scoredMark.trim().toDoubleOrNull() != null },
@@ -419,6 +422,7 @@ private fun MarkCard(m: Mark, index: Int, @Suppress("UNUSED_PARAMETER") firstOve
 
 @Composable
 fun MarksPage() {
+    if (App.prefs.uiStyle == "dot") { DotMarksPage(); return }
     val loader = rememberLoader<List<Mark>>()
     val ticks = com.minimallabs.vsync.ui.rememberTicks()
     val marks = App.user?.marks ?: emptyList()
@@ -536,6 +540,14 @@ fun BiometricPage() {
     LaunchedEffect(Unit) { load(today) }
 
     val key = selected.format(VTOP_DATE)
+    if (App.prefs.uiStyle == "dot") {
+        DotBiometricPage(
+            today, selected, loaded[key], errors[key], loading[key] == true,
+            onDay = { load(it) }, onRefresh = { load(selected, force = true) }, onPickDate = { pick = true },
+        )
+        if (pick) DatePickerPopup(selected, { pick = false }, allowed = { !it.isAfter(today) && it.year >= 2024 }) { load(it) }
+        return
+    }
     Page("Biometric Log", actions = { RefreshAction(loading[key] == true) { load(selected, force = true) } }) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (i in 0..6) {
@@ -609,7 +621,9 @@ fun FacultyPage() {
         val q = query.trim().lowercase()
         if (q.isEmpty()) all else all.filter { it.facultyName.lowercase().contains(q) || it.schoolOrCentre.lowercase().contains(q) || it.empId.contains(q) }
     }
-    Page("Faculty Info", scroll = false) {
+    val dot = App.prefs.uiStyle == "dot"
+    if (dot) DotFacultyPage(all, shown, query, { query = it }, { open = it })
+    else Page("Faculty Info", scroll = false) {
         OutlinedTextField(query, { query = it }, label = { Text("Search faculty") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         if (all.isEmpty()) ErrorLine("Could not load faculty list. Please try again.")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
@@ -630,7 +644,8 @@ fun FacultyPage() {
                 else AppJson.decodeFromString(App.vtop { it.text("faculty_data", f.empId) })
             }
         }
-        ModalBottomSheet(onDismissRequest = { open = null }) {
+        if (dot) com.minimallabs.vsync.ui.dot.DotSheet({ open = null }) { DotFacultySheetBody(f, loader.value, loader.error) }
+        else ModalBottomSheet(onDismissRequest = { open = null }) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(f.facultyName, style = MaterialTheme.typography.titleLarge)
                 Muted(f.designation)
@@ -667,6 +682,10 @@ fun PaymentsPage() {
         }
     }
     LaunchedEffect(Unit) { load() }
+    if (App.prefs.uiStyle == "dot") {
+        DotPaymentsPage(pending.value, pending.error, receipts.value, receipts.error, pending.loading || receipts.loading) { load() }
+        return
+    }
     Page("Payments", actions = { RefreshAction(pending.loading || receipts.loading) { load() } }) {
         SectionTitle("Pending")
         val p = pending.value
@@ -728,6 +747,7 @@ fun CapstonePage() {
     val loader = rememberLoader<Boolean>()
     fun load() = loader.run { capstone = CapstoneRepo.refresh(); true }
     LaunchedEffect(Unit) { load() }
+    if (App.prefs.uiStyle == "dot") { DotCapstonePage(capstone, loader.loading, loader.error) { load() }; return }
     Page("Capstone", actions = { RefreshAction(loader.loading) { load() } }) {
         loader.error?.let { ErrorLine(it) }
         val c = capstone

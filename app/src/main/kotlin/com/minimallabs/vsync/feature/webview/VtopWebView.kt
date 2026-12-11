@@ -86,18 +86,22 @@ fun VtopWebViewPage() {
 
     BackHandler(enabled = web?.canGoBack() == true) { web?.goBack() }
 
+    val dot = App.prefs.uiStyle == "dot"
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (dot) DotWebHeader(url, onClose = { nav.pop() }, onRefresh = { if (web != null) web?.reload() else attempt++ })
+        else androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { nav.pop() }) { Icon(Icons.Filled.Close, "Close") }
             Text(url.removePrefix("https://").ifBlank { "vtop.vitap.ac.in" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconButton(onClick = { if (web != null) web?.reload() else attempt++ }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
-        if (progress in 1..99) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+        if (progress in 1..99) {
+            if (dot) DotWebProgress(progress) else LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+        }
         val h = handoff
         when {
-            error != null -> EmptyState("Couldn't open VTOP", error, "Try again") { attempt++ }
-            h == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            error != null -> if (dot) DotWebError(error) { attempt++ } else EmptyState("Couldn't open VTOP", error, "Try again") { attempt++ }
+            h == null -> if (dot) DotWebLoading() else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { CenterLoader(); Muted("Signing in to VTOP...") }
             }
             else -> AndroidView(

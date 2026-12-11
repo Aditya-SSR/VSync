@@ -93,6 +93,7 @@ private fun seatOf(s: ExamSubject): String {
  */
 @Composable
 fun ExamSchedulePage() {
+    if (App.prefs.uiStyle == "dot") { DotExamSchedulePage(); return }
     val loader = rememberLoader<List<ExamSchedule>>()
     val ticks = rememberTicks()
     val schedule = App.user?.examSchedule ?: emptyList()

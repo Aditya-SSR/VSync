@@ -33,6 +33,11 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.minimallabs.vsync.R
 import com.minimallabs.vsync.data.Prefs
+import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.dotColorScheme
+import com.minimallabs.vsync.ui.dot.dotColors
+import com.minimallabs.vsync.ui.dot.dotStatus
+import com.minimallabs.vsync.ui.dot.dotTypography
 
 // ------------------------------------------------------------------ type
 
@@ -268,9 +273,9 @@ private fun tones(s: ColorScheme, dark: Boolean) = Tones(
     dark = dark,
 )
 
-/** Dark until the student picks a mode (Appearance can also follow the system). */
+/** Dark until the student picks Light or Dark. There is no follow-the-system mode. */
+@Suppress("UNUSED_PARAMETER")
 fun isDark(prefs: Prefs, systemDark: Boolean): Boolean = when {
-    prefs.followSystemTheme -> systemDark
     prefs.hasUserChosenTheme -> prefs.isDarkModeEnabled
     else -> true
 }
@@ -280,10 +285,13 @@ fun isDark(prefs: Prefs, systemDark: Boolean): Boolean = when {
 fun VSyncTheme(prefs: Prefs, content: @Composable () -> Unit) {
     val dark = isDark(prefs, isSystemInDarkTheme())
     val density = LocalDensity.current
-    val scheme = schemeFor(normalizeTheme(prefs.appTheme), dark, prefs.pureBlack)
+    val dot = prefs.uiStyle == "dot"
+    androidx.compose.runtime.SideEffect { if (com.minimallabs.vsync.ui.dot.DotFont.choice != prefs.dotFont) com.minimallabs.vsync.ui.dot.DotFont.choice = prefs.dotFont }
+    val scheme = if (dot) remember(dark) { dotColorScheme(dark) } else schemeFor(normalizeTheme(prefs.appTheme), dark, prefs.pureBlack)
     val t = remember(scheme, dark) { tones(scheme, dark) }
     CompositionLocalProvider(
-        LocalStatus provides if (dark) DarkStatus else LightStatus,
+        LocalStatus provides if (dot) dotStatus(dark) else if (dark) DarkStatus else LightStatus,
+        LocalDot provides dotColors(dark),
         LocalTones provides t,
         // The saved text size (default 1.2, as in the Flutter app) replaces the system text scale.
         LocalDensity provides Density(density.density, prefs.fontScale.toFloat()),
@@ -292,7 +300,7 @@ fun VSyncTheme(prefs: Prefs, content: @Composable () -> Unit) {
             colorScheme = scheme,
             motionScheme = MotionScheme.expressive(),
             shapes = PixelShapes,
-            typography = remember { typography() },
+            typography = remember(dot, com.minimallabs.vsync.ui.dot.DotFont.choice) { if (dot) dotTypography() else typography() },
         ) {
             CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)
         }

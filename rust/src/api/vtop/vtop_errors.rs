@@ -52,6 +52,14 @@ pub enum VtopError {
     /// request shape was wrong or the portal has switched that menu off, and
     /// the response carries nothing to tell them apart.
     MenuUnavailable,
+    /// VTOP served a page the parser recognised as a data page but could not
+    /// read: rows came back with their key fields empty, or the rows were
+    /// there and no records came out. This is what a VTOP redesign looks like.
+    ///
+    /// Raised instead of returning the broken records, so the screen shows an
+    /// honest message (and keeps the last good data) rather than "N/A".
+    /// The string names the page: "attendance", "timetable", "marks", "exams".
+    LayoutChanged(String),
     /// Login otp verification required
     LoginOtpRequired,
     /// Login otp is incorrect
@@ -110,6 +118,10 @@ impl VtopError {
             VtopError::MenuUnavailable => {
                 "VTOP is not serving this page right now. Please try again later.".to_string()
             }
+            VtopError::LayoutChanged(page) => format!(
+                "VTOP seems to have changed its {} page, so the app can't read it yet. Your saved data is unchanged. An app update is needed.",
+                page
+            ),
             VtopError::InvalidResponse => "Received unexpected response from server. Please try again.".to_string(),
             VtopError::ResponseReadError => "Failed to read server response. Please try again.".to_string(),
         }
@@ -133,6 +145,7 @@ impl VtopError {
             VtopError::CaptchaRequired => "CaptchaRequired".to_string(),
             VtopError::InvalidSemesterId => "InvalidSemesterId".to_string(),
             VtopError::MenuUnavailable => "MenuUnavailable".to_string(),
+            VtopError::LayoutChanged(_) => "LayoutChanged".to_string(),
             VtopError::InvalidResponse => "InvalidResponse".to_string(),
             VtopError::ResponseReadError => "ResponseReadError".to_string(),
             VtopError::DigitalAssignmentFileNotFound => "FileNotFound".to_string(),
@@ -174,6 +187,7 @@ impl std::fmt::Display for VtopError {
             VtopError::CaptchaRequired => write!(f, "Captcha verification required"),
             VtopError::InvalidSemesterId => write!(f, "Semester id is not the expected shape"),
             VtopError::MenuUnavailable => write!(f, "VTOP refused the request"),
+            VtopError::LayoutChanged(page) => write!(f, "VTOP page layout changed: {}", page),
             VtopError::InvalidResponse => write!(f, "Invalid response from server"),
             VtopError::ResponseReadError => write!(f, "Failed to read response body"),
             VtopError::DigitalAssignmentFileNotFound => write!(f, "File Selection Error"),

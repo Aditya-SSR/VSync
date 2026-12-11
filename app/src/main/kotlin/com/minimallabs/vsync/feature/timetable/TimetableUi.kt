@@ -110,6 +110,16 @@ fun TimetableTab() {
         // Nothing follows the finger: a swipe left/right just switches the day, and only the class list changes.
         val idx = active.indexOf(selected)
         val ticks = rememberTicks()
+        if (App.prefs.uiStyle == "dot") {
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 720.dp).swipeBetween(
+                    onPrev = { if (idx > 0) { ticks.select(); selected = active[idx - 1] } },
+                    onNext = { if (idx in 0 until active.lastIndex) { ticks.select(); selected = active[idx + 1] } },
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) { DotTimetableBody(timetable, active, selected, todayIso, { dateOf(it) }) { ticks.select(); selected = it } }
+            return@Page
+        }
         Column(
             Modifier.fillMaxWidth().heightIn(min = 720.dp).swipeBetween(
                 onPrev = { if (idx > 0) { ticks.select(); selected = active[idx - 1] } },

@@ -53,6 +53,7 @@ import kotlinx.serialization.json.longOrNull
  */
 @Composable
 fun TechnicalPage() {
+    if (App.prefs.uiStyle == "dot") { DotTechnicalPage(); return }
     val p = App.prefs
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -169,13 +170,13 @@ private fun Diagnostics(report: JsonObject?) {
     }
 }
 
-private fun bytes(n: Long): String = when {
+internal fun bytes(n: Long): String = when {
     n < 1024 -> "$n B"
     n < 1024 * 1024 -> "${n / 1024} KB"
     else -> String.format(java.util.Locale.ENGLISH, "%.1f MB", n / 1048576.0)
 }
 
-private fun describeCheck(json: String): String {
+internal fun describeCheck(json: String): String {
     val o = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return "The check returned something unreadable."
     val ok = o["ok"]?.jsonPrimitive?.contentOrNull == "true"
     val total = o["totalMs"]?.jsonPrimitive?.intOrNull

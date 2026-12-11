@@ -54,6 +54,7 @@ private fun f2(v: Double) = "%.2f".format(v)
 /** One even row of grade boxes (never a wrapping row that strands "F"). */
 @Composable
 fun GradeStrip(selected: PlannerGrade?, onPick: (PlannerGrade) -> Unit) {
+    if (App.prefs.uiStyle == "dot") { DotGradeStrip(selected, onPick); return }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (g in PlannerGrade.entries) {
             val on = g == selected
@@ -84,6 +85,7 @@ private class Added(val id: Int, name: String, credits: Double) {
 
 @Composable
 fun GpaPlannerPage() {
+    if (App.prefs.uiStyle == "dot") { DotGpaPlannerPage(); return }
     val nav = LocalNav.current
     val gh = App.user?.profile?.gradeHistory
     val cgpa = gh?.cgpa?.toDoubleOrNull() ?: 0.0
@@ -170,6 +172,7 @@ fun GpaPlannerPage() {
 
 @Composable
 fun ImproveCgpaPage() {
+    if (App.prefs.uiStyle == "dot") { DotImproveCgpaPage(); return }
     val gh = App.user?.profile?.gradeHistory
     val sessions = remember(gh) { gh?.let { CgpaImprover.sessions(it) } ?: emptyList() }
     val picks = remember { mutableStateMapOf<String, PlannerGrade>() }

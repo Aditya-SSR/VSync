@@ -1,6 +1,7 @@
 package com.minimallabs.vsync.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
+import com.minimallabs.vsync.ui.dot.LocalDot
 
 /**
  * The one place that decides what a "surface" looks like. The app used liquid glass before; Pixel
@@ -48,6 +51,11 @@ fun Modifier.glass(
     tint: Color? = null,
     @Suppress("UNUSED_PARAMETER") bordered: Boolean = false,
 ): Modifier {
+    if (com.minimallabs.vsync.core.App.prefs.uiStyle == "dot") {
+        // Dot: a flat surface with a hairline outline, no tone changes between kinds.
+        val c = LocalDot.current
+        return this.clip(shape).background(tint ?: c.surface, shape).border(1.dp, c.outline, shape)
+    }
     val scheme = MaterialTheme.colorScheme
     val tone = when (kind) {
         GlassKind.Card -> scheme.surfaceContainer

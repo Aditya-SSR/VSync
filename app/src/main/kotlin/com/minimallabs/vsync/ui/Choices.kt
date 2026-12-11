@@ -42,6 +42,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.minimallabs.vsync.core.App
 import com.minimallabs.vsync.data.Prefs
+import com.minimallabs.vsync.ui.dot.DotGroup
+import com.minimallabs.vsync.ui.dot.DotIcons
+import com.minimallabs.vsync.ui.dot.DotRow
+import com.minimallabs.vsync.ui.dot.DotType
+import com.minimallabs.vsync.ui.dot.LocalDot
 
 // ---------------------------------------------------------------- palette
 /**
@@ -98,17 +103,16 @@ fun PalettePicker(modifier: Modifier = Modifier) {
     }
 }
 
-/** Dark / Light / System, saved in the same prefs the theme reads. */
+/** Dark / Light, saved in the same prefs the theme reads. */
 @Composable
 fun ThemeModeControl() {
     val p = App.prefs
-    val mode = when { p.followSystemTheme -> 2; !p.hasUserChosenTheme || p.isDarkModeEnabled -> 0; else -> 1 }
-    Segmented(listOf("Dark", "Light", "System"), mode) { i ->
+    val mode = if (!p.hasUserChosenTheme || p.isDarkModeEnabled) 0 else 1
+    Segmented(listOf("Dark", "Light"), mode) { i ->
         App.updatePrefs {
             when (i) {
                 0 -> it.copy(followSystemTheme = false, hasUserChosenTheme = true, isDarkModeEnabled = true)
-                1 -> it.copy(followSystemTheme = false, hasUserChosenTheme = true, isDarkModeEnabled = false)
-                else -> it.copy(followSystemTheme = true)
+                else -> it.copy(followSystemTheme = false, hasUserChosenTheme = true, isDarkModeEnabled = false)
             }
         }
     }
@@ -141,10 +145,37 @@ val AcademicSwitches = listOf(
     FeatureSwitch("Open VTOP", null, Lucide.Globe, { !it.hideOpenVtop }, { p, v -> p.copy(hideOpenVtop = !v) }),
 )
 
-/** Rows for [items] in a Pixel-style list; a tick on every flip. */
+/** The thin Dot icon for a feature switch (the Pixel icon is the fallback). */
+private fun dotIconFor(f: FeatureSwitch): ImageVector = when (f.label) {
+    "Countdowns" -> DotIcons.Clock
+    "Academic calendar" -> DotIcons.Calendar
+    "Grades" -> DotIcons.Grades
+    "Biometric log" -> DotIcons.Biometric
+    "Digital assignments" -> DotIcons.Upload
+    "Outing" -> DotIcons.Outing
+    "Faculty info" -> DotIcons.Faculty
+    "Open VTOP" -> DotIcons.Web
+    else -> f.icon
+}
+
+/** Rows for [items] in a Pixel-style list (Dot: a labelled dot-switch list); a tick on every flip. */
 @Composable
 fun FeatureGroup(header: String?, items: List<FeatureSwitch>, footer: String? = null) {
     val ticks = rememberTicks()
+    if (App.prefs.uiStyle == "dot") {
+        val c = LocalDot.current
+        Column {
+            DotGroup(header) {
+                for (f in items) row {
+                    DotRow(f.label, f.detail, dotIconFor(f), checked = f.on(App.prefs), onCheckedChange = { on ->
+                        App.updatePrefs { f.set(it, on) }
+                    })
+                }
+            }
+            if (footer != null) Text(footer, style = DotType.bodySmall, color = c.textTertiary, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp))
+        }
+        return
+    }
     Group(header, footer) {
         for (f in items) row {
             ListRow(f.label, f.detail, f.icon, checked = f.on(App.prefs), onCheckedChange = { on ->

@@ -1,3 +1,7 @@
+// shared header-based column helpers
+pub mod table;
+// layout-change detection
+pub mod canary;
 // parse attendance
 pub mod attendance_parser;
 // parse marks

@@ -141,6 +141,7 @@ private fun kindName(kind: CalendarDayKind) = when (kind) {
 
 @Composable
 fun CalendarPage() {
+    if (App.prefs.uiStyle == "dot") { DotCalendarPage(); return }
     val scope = rememberCoroutineScope()
     val ticks = rememberTicks()
     LaunchedEffect(Unit) { runCatching { CalendarRepo.ensureLoaded() } }

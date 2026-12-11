@@ -96,6 +96,10 @@ fun CoursePage() {
         else { val sem = App.semesterId; AppJson.decodeFromString(App.vtop { it.text("courses_for_course_page", sem) }) }
     }
     LaunchedEffect(Unit) { load() }
+    if (App.prefs.uiStyle == "dot") {
+        DotCoursePage(loader.value?.courses, loader.error, loader.loading, { load() }) { c -> nav.push { SlotsPage(c) } }
+        return
+    }
     // Pull down to refresh; no button.
     Page("Course Page", onRefresh = { load() }, refreshing = loader.loading) {
         val courses = loader.value?.courses
@@ -144,6 +148,10 @@ private fun SlotsPage(course: CourseOption) {
         else { val sem = App.semesterId; AppJson.decodeFromString(App.vtop { it.text("slots_for_course_page", sem, course.value) }) }
     }
     LaunchedEffect(course.value) { load() }
+    if (App.prefs.uiStyle == "dot") {
+        DotSlotsPage(course, loader.value, loader.error, loader.loading, { load() }) { e -> nav.push { LecturesPage(e) } }
+        return
+    }
     Page(course.courseCode.ifBlank { "Classes" }, onRefresh = { load() }, refreshing = loader.loading) {
         val s = MaterialTheme.colorScheme
         // The course itself, as a header card.
@@ -216,6 +224,16 @@ private fun LecturesPage(entry: CourseClassEntry) {
         }
     }
 
+    if (App.prefs.uiStyle == "dot") {
+        val dotCode = (loader.value?.courseInfo?.courseCode ?: "").ifBlank { entry.courseCode }
+        DotLecturesPage(
+            entry, loader.value, loader.error, loader.loading, busy, { load() },
+            onAll = { path -> download("all", "${dotCode}_all_materials", "Course Materials (ZIP)", "zip") { App.vtop { it.bytes("download_all_course_materials", path) } } },
+            onSyllabus = { path -> download("syllabus", "${dotCode}_syllabus", "Course Syllabus") { App.vtop { it.bytes("download_course_material", path) } } },
+            onMaterial = { m -> download(m.downloadPath, "${dotCode}_${m.label.ifBlank { "material" }}", "Course Material") { App.vtop { it.bytes("download_course_material", m.downloadPath) } } },
+        )
+        return
+    }
     Page(entry.courseCode.ifBlank { "Lectures" }, onRefresh = { load() }, refreshing = loader.loading) {
         val d = loader.value
         when {

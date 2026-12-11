@@ -62,6 +62,10 @@ fun Notice(
     action: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    if (com.minimallabs.vsync.core.App.prefs.uiStyle == "dot") {
+        DotNotice(title, message, kind, modifier, action, onAction)
+        return
+    }
     val st = LocalStatus.current
     val scheme = MaterialTheme.colorScheme
     val (container, tint, blob) = when (kind) {
@@ -134,7 +138,7 @@ fun ConnectionBanner(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp), Alignment.TopCenter) {
         AnimatedVisibility(show, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
             val scheme = MaterialTheme.colorScheme
-            Row(
+            if (com.minimallabs.vsync.core.App.prefs.uiStyle == "dot") DotOfflinePill() else Row(
                 Modifier.clip(CircleShape).background(scheme.inverseSurface).padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

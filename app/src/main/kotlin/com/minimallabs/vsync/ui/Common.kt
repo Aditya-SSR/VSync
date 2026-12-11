@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
 import com.minimallabs.vsync.core.Failures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -137,6 +138,8 @@ fun Page(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val nav = LocalNav.current
+    val dot = com.minimallabs.vsync.core.App.prefs.uiStyle == "dot"
+    val dc = com.minimallabs.vsync.ui.dot.LocalDot.current
     // Pull down to refresh (when the page offers it): a morphing shape follows the finger.
     val pull: @Composable (@Composable () -> Unit) -> Unit = { body ->
         if (onRefresh != null && scroll) PullRefresh(refreshing, onRefresh) { body() } else body()
@@ -154,19 +157,26 @@ fun Page(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (back) {
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { nav.pop() },
+                        Modifier.size(44.dp).clip(CircleShape)
+                            .background(if (dot) dc.surface else MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .let { if (dot) it.border(1.dp, dc.outline, CircleShape) else it }
+                            .clickable { nav.pop() },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Lucide.ArrowLeft, "Back", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface) }
+                    ) { Icon(if (dot) com.minimallabs.vsync.ui.dot.DotIcons.Back else Lucide.ArrowLeft, "Back", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface) }
                     Spacer(Modifier.width(14.dp))
                 }
                 Text(
-                    title, style = titleStyle ?: MaterialTheme.typography.headlineLarge,
+                    if (dot) title.uppercase() else title,
+                    style = titleStyle ?: if (dot) com.minimallabs.vsync.ui.dot.DotType.title.copy(fontSize = 28.sp, lineHeight = 32.sp) else MaterialTheme.typography.headlineLarge,
                     maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
                 actions()
             }
         }
-        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = LocalTones.current.secondaryLabel, modifier = Modifier.offset(y = (-8).dp))
+        if (subtitle != null) {
+            if (dot) com.minimallabs.vsync.ui.dot.MonoLabel(subtitle, Modifier.padding(start = 2.dp), style = com.minimallabs.vsync.ui.dot.DotType.labelSmall)
+            else Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = LocalTones.current.secondaryLabel, modifier = Modifier.offset(y = (-8).dp))
+        }
         content()
         if (scroll) Spacer(Modifier.height(130.dp))
     }
@@ -188,7 +198,12 @@ fun PullRefresh(refreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier =
         modifier = modifier.fillMaxSize(),
         state = state,
         indicator = {
-            androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(
+            if (com.minimallabs.vsync.core.App.prefs.uiStyle == "dot") {
+                com.minimallabs.vsync.ui.dot.DotPullIndicator(
+                    state.distanceFraction, refreshing,
+                    Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+                )
+            } else androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(
                 state = state, isRefreshing = refreshing,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
             )
@@ -333,6 +348,11 @@ fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
 /** A connected pill control: a tonal track with the selection sliding under the label. */
 @Composable
 fun Segmented(labels: List<String>, selected: Int, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium, onSelect: (Int) -> Unit) {
+    // In the Dot style every switcher (meals, Theory/Lab, exam types, theme mode...) is the Dot segmented pill.
+    if (com.minimallabs.vsync.core.App.prefs.uiStyle == "dot") {
+        com.minimallabs.vsync.ui.dot.DotSegmented(labels, selected, onSelect = onSelect)
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(5.dp)) {
         val w = maxWidth / labels.size
         val x by animateDpAsState(w * selected, spring(dampingRatio = 0.92f, stiffness = 560f), label = "seg")

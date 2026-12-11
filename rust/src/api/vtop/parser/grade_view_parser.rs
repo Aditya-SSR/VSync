@@ -1,5 +1,10 @@
 use crate::api::vtop::types::grade_view::*;
 use regex::Regex;
+use std::sync::LazyLock;
+
+/// Compiled once, not per page.
+static COURSE_ID: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"getGradeViewDetails\(\s*'([^']+)'\s*\)").expect("valid regex"));
 use scraper::{ElementRef, Html, Selector};
 
 const GRADE_LABELS: [&str; 7] = ["S", "A", "B", "C", "D", "E", "F"];
@@ -60,7 +65,6 @@ pub fn parse_grade_view(html: String) -> Vec<GradeViewCourse> {
     let table_selector = Selector::parse("table").unwrap();
     let row_selector = Selector::parse("tr").unwrap();
     let td_selector = Selector::parse("td").unwrap();
-    let course_id_re = Regex::new(r"getGradeViewDetails\(\s*'([^']+)'\s*\)").unwrap();
 
     // The grade list is the table carrying a "View Mark" column.
     let table = match document
@@ -84,7 +88,7 @@ pub fn parse_grade_view(html: String) -> Vec<GradeViewCourse> {
         }
 
         let view_cell_html = cells[7].html().replace("&#39;", "'");
-        let course_id = course_id_re
+        let course_id = COURSE_ID
             .captures(&view_cell_html)
             .and_then(|c| c.get(1))
             .map(|m| m.as_str().to_string())

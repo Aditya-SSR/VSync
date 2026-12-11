@@ -32,6 +32,7 @@ import com.minimallabs.vsync.ui.TextAction
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LegacyScreen() {
+    if (com.minimallabs.vsync.core.App.prefs.uiStyle == "dot") { DotLegacyScreen(); return }
     val context = LocalContext.current
     LaunchedEffect(Unit) { LegacyImport.start(context) }
     GlassRoot {

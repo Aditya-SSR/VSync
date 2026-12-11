@@ -1,6 +1,11 @@
 use super::super::types::*;
 use regex::Regex;
 use scraper::{Html, Selector};
+use std::sync::LazyLock;
+
+/// Compiled once, not per row.
+static DOWNLOAD_URL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"vtopDownload\('([^']+)'\)").expect("valid regex"));
 
 pub fn parse_all_assignments(html: String) -> Vec<DigitalAssignments> {
     let document = Html::parse_document(&html);
@@ -112,7 +117,6 @@ pub fn parse_per_course_dassignments(html: String) -> Vec<AssignmentRecordEach> 
                 .replace("\t", "")
                 .replace("\n", "");
             let can_qp_download = cells[5].inner_html().trim().contains("Download");
-            let re_for_url = Regex::new(r"vtopDownload\('([^']+)'\)").unwrap();
             let qp_download_url;
             if can_qp_download {
                 qp_download_url = cells[5]
@@ -120,7 +124,7 @@ pub fn parse_per_course_dassignments(html: String) -> Vec<AssignmentRecordEach> 
                     .next()
                     .and_then(|a| a.value().attr("href"))
                     .and_then(|href| {
-                        re_for_url
+                        DOWNLOAD_URL
                             .captures(href)
                             .and_then(|caps| caps.get(1))
                             .map(|m| m.as_str().to_string())
@@ -157,7 +161,7 @@ pub fn parse_per_course_dassignments(html: String) -> Vec<AssignmentRecordEach> 
                     .next()
                     .and_then(|a| a.value().attr("href"))
                     .and_then(|href| {
-                        re_for_url
+                        DOWNLOAD_URL
                             .captures(href)
                             .and_then(|caps| caps.get(1))
                             .map(|m| m.as_str().to_string())

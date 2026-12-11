@@ -212,7 +212,7 @@ fun currentMeal(now: LocalTime = LocalTime.now()): Int {
 }
 
 @Composable
-private fun rememberXlsxPicker(onResult: (String?) -> Unit): () -> Unit {
+internal fun rememberXlsxPicker(onResult: (String?) -> Unit): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -243,6 +243,7 @@ private fun rememberXlsxPicker(onResult: (String?) -> Unit): () -> Unit {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MessSection() {
+    if (App.prefs.uiStyle == "dot") { DotMessSection(); return }
     val nav = LocalNav.current
     var note by remember { mutableStateOf<String?>(null) }
     var manage by remember { mutableStateOf(false) }
@@ -448,7 +449,7 @@ private fun MessDay(menu: MessMenu, sheet: String?, onUpload: () -> Unit) {
 }
 
 /** The usual VIT-AP serving hours, shown only when the menu file does not list its own. */
-private val DEFAULT_TIMINGS = listOf("7:15 – 9:00 AM", "12:30 – 2:00 PM", "4:30 – 6:15 PM", "7:15 – 9:00 PM")
+internal val DEFAULT_TIMINGS = listOf("7:15 – 9:00 AM", "12:30 – 2:00 PM", "4:30 – 6:15 PM", "7:15 – 9:00 PM")
 
 private val SPECIAL_WORDS = Regex(
     """\b(paneer|chicken|mutton|fish|prawns?|eggs?|omelette|omelet|keema|biryani|biriyani|pulao|pulav|tikka|manchurian|noodles|fried rice|""" +
@@ -458,9 +459,9 @@ private val SPECIAL_WORDS = Regex(
 private val NON_VEG_WORDS = Regex("""\b(chicken|mutton|fish|prawns?|eggs?|omelette|omelet|keema|seafood)\b""", RegexOption.IGNORE_CASE)
 
 /** A dish worth a mention: paneer, chicken, biryani, sweets and the like. */
-private fun isSpecial(dish: String) = SPECIAL_WORDS.containsMatchIn(dish)
+internal fun isSpecial(dish: String) = SPECIAL_WORDS.containsMatchIn(dish)
 
-private fun isNonVeg(dish: String) = NON_VEG_WORDS.containsMatchIn(dish)
+internal fun isNonVeg(dish: String) = NON_VEG_WORDS.containsMatchIn(dish)
 
 /** All four meals' serving hours; the one on now is highlighted. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -507,6 +508,7 @@ private fun DayButton(icon: ImageVector, label: String, enabled: Boolean, onClic
 /** A workbook that does not read as a menu, shown as its first sheet. */
 @Composable
 fun MessSheetPage() {
+    if (App.prefs.uiStyle == "dot") { DotMessSheetPage(); return }
     val grid = remember { Mess.rawGrid() }
     Page("Mess sheet", padding = 0.dp) {
         if (grid.isEmpty()) { Detail("The file is empty or could not be opened.", Modifier.padding(16.dp)); return@Page }

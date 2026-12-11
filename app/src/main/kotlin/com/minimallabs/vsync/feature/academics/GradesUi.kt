@@ -85,6 +85,7 @@ private fun toneFor(grade: String): GradeTone {
  */
 @Composable
 fun GradesPage() {
+    if (App.prefs.uiStyle == "dot") { DotGradesPage(); return }
     val nav = LocalNav.current
     val gh = App.user?.profile?.gradeHistory
     var picked by rememberSaveable { mutableStateOf("All") }

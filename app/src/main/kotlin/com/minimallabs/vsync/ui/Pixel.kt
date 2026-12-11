@@ -6,7 +6,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Offset
+import com.minimallabs.vsync.ui.dot.DotBar
+import com.minimallabs.vsync.ui.dot.DotRing
+import com.minimallabs.vsync.ui.dot.LocalDot
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
@@ -75,6 +82,14 @@ fun ShapeTile(
     container: Color = MaterialTheme.colorScheme.secondaryContainer,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    if (dotStyle()) {
+        // Dot: a round, hairline-outlined tile instead of a blob.
+        Box(
+            modifier.size(size).clip(CircleShape).background(container).border(1.dp, LocalDot.current.outline, CircleShape),
+            Alignment.Center, content = content,
+        )
+        return
+    }
     Box(modifier.size(size).clip(blob.shape()).background(container), Alignment.Center, content = content)
 }
 
@@ -102,6 +117,10 @@ fun BreathingBlob(
     millis: Int = 4200,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
+    if (dotStyle()) {
+        DotBreathingRing(modifier, size, millis, content)
+        return
+    }
     val morph = remember(from, to) { Morph(from.polygon().normalized(), to.polygon().normalized()) }
     // (normalized() is a member of RoundedPolygon: unit-size, centred, so the path scales cleanly.)
     val t = rememberInfiniteTransition(label = "breath")
@@ -135,6 +154,10 @@ fun WavyBar(
     track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     live: Boolean = true,
 ) {
+    if (dotStyle()) {
+        DotBar(progress, modifier, litColor = color, offColor = track)
+        return
+    }
     LinearWavyProgressIndicator(
         progress = { progress.coerceIn(0f, 1f) },
         modifier = modifier,
@@ -155,6 +178,10 @@ fun WavyRing(
     track: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
+    if (dotStyle()) {
+        DotRing(progress, modifier, size = size, dots = 48, threshold = null, litColor = color, offColor = track, content = content)
+        return
+    }
     Box(modifier.size(size), Alignment.Center) {
         CircularWavyProgressIndicator(
             progress = { progress.coerceIn(0f, 1f) },
@@ -162,6 +189,38 @@ fun WavyRing(
             color = color,
             trackColor = track,
         )
+        content()
+    }
+}
+
+// ---------------------------------------------------------------- Dot style
+
+@Composable
+private fun dotStyle(): Boolean = com.minimallabs.vsync.core.App.prefs.uiStyle == "dot"
+
+/** Dot's stand-in for the breathing blob: a ring of dots with a slow light travelling round it. */
+@Composable
+private fun DotBreathingRing(modifier: Modifier, size: Dp, millis: Int, content: @Composable BoxScope.() -> Unit) {
+    val c = LocalDot.current
+    val t = rememberInfiniteTransition(label = "dotBreath")
+    val phase = t.animateFloat(0f, 1f, infiniteRepeatable(tween(millis, easing = LinearEasing), RepeatMode.Restart), label = "p")
+    Box(modifier.size(size), Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val n = 28
+            val dotR = this.size.minDimension * 0.026f
+            val ringR = this.size.minDimension / 2f - dotR * 1.8f
+            val cx = this.size.width / 2f
+            val cy = this.size.height / 2f
+            val p = phase.value
+            for (i in 0 until n) {
+                val a = -Math.PI / 2 + 2 * Math.PI * i / n
+                val wave = 0.5f + 0.5f * kotlin.math.sin(2 * Math.PI * (p - i.toDouble() / n)).toFloat()
+                drawCircle(
+                    c.outlineStrong.copy(alpha = 0.3f + 0.7f * wave), dotR,
+                    Offset(cx + (ringR * kotlin.math.cos(a)).toFloat(), cy + (ringR * kotlin.math.sin(a)).toFloat()),
+                )
+            }
+        }
         content()
     }
 }

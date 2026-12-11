@@ -60,6 +60,7 @@ enum class EmptyReason { Loading, Failed, NotPosted }
  */
 @Composable
 fun AttendanceMonthCard(details: List<AttendanceDetail>, emptyReason: EmptyReason, modifier: Modifier = Modifier) {
+    if (com.minimallabs.vsync.core.App.prefs.uiStyle == "dot") { DotAttendanceMonthCard(details, emptyReason, modifier); return }
     val byDay = remember(details) {
         // A day can hold several classes; attending any of them counts, so a partly attended day is not a miss.
         val m = HashMap<LocalDate, Boolean>()

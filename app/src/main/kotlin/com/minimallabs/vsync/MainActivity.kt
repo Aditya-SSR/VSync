@@ -62,12 +62,11 @@ import com.minimallabs.vsync.feature.academics.AcademicsTab
 import com.minimallabs.vsync.feature.account.AccountTab
 import com.minimallabs.vsync.feature.auth.AuthFailureDialog
 import com.minimallabs.vsync.feature.auth.LoginScreen
+import androidx.compose.ui.input.pointer.pointerInput
 import com.minimallabs.vsync.feature.auth.OnboardingScreen
 import com.minimallabs.vsync.feature.auth.OtpOverlay
 import com.minimallabs.vsync.feature.auth.OtpPrompt
 import com.minimallabs.vsync.feature.calendar.CalendarRepo
-import com.minimallabs.vsync.feature.dock.DockSettings
-import com.minimallabs.vsync.feature.dock.ThumbDock
 import com.minimallabs.vsync.feature.home.HomeTab
 import com.minimallabs.vsync.feature.home.Milestones
 import com.minimallabs.vsync.feature.mess.Mess
@@ -92,7 +91,6 @@ class MainActivity : ComponentActivity() {
             OtpPrompt.attach()
             runCatching { com.minimallabs.vsync.core.AppIcons.settle(applicationContext) }
             Milestones.load()
-            DockSettings.load()
             com.minimallabs.vsync.core.Connectivity.start(applicationContext)
             Mess.load()
             com.minimallabs.vsync.feature.auth.LegacyImport.init(applicationContext)
@@ -100,10 +98,11 @@ class MainActivity : ComponentActivity() {
             // Another account is now showing: its calendar loads fresh; countdowns stay (they are shared).
             App.switchHooks.add { CalendarRepo.reset(); ClassWidget.refresh(App.context) }
         }
-        AppUpdates.check(this)
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("preview_onboarding", false) == true) DevPreview.onboarding = true
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("preview_notices", false) == true) DevPreview.notices = true
         if (BuildConfig.DEBUG) intent?.getStringExtra("preview_otp")?.let { OtpPrompt.debugPreview(it) }
+        if (BuildConfig.DEBUG) intent?.getStringExtra("preview_update")?.let { AppUpdates.debugPreview(it) }
+        if (BuildConfig.DEBUG) intent?.let { debugStyle(it) }
         setContent {
             val dark = isDark(App.prefs, isSystemInDarkTheme())
             LaunchedEffect(dark) {
@@ -118,11 +117,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        AppUpdates.check(this)
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("preview_onboarding", false)) DevPreview.onboarding = true
         if (BuildConfig.DEBUG) intent.getStringExtra("preview_otp")?.let { OtpPrompt.debugPreview(it) }
         if (BuildConfig.DEBUG) debugCapture(intent)
+        if (BuildConfig.DEBUG) debugStyle(intent)
+    }
+
+    /** Debug builds only: `--es preview_style dot|pixel` sets the interface style; `--ei preview_tab 0..3` opens that tab. */
+    private fun debugStyle(intent: android.content.Intent) {
+        intent.getStringExtra("preview_style")?.let { v -> App.updatePrefs { it.copy(uiStyle = v, styleAsked = true) } }
+        if (intent.getBooleanExtra("preview_stylepick", false)) App.updatePrefs { it.copy(styleAsked = false) }
+        intent.getStringExtra("preview_font")?.let { v -> App.updatePrefs { it.copy(dotFont = v) } }
+        if (intent.hasExtra("preview_tab")) Tabs.index = intent.getIntExtra("preview_tab", 0).coerceIn(0, 3)
+        // Debug: open a page straight away (`--es preview_page da|outing|faculty|payments|capstone|skip|gpa|improve|custom|about|otp|addprofile|creds|bio|messsheet`).
+        intent.getStringExtra("preview_page")?.let { DevPreview.page = it }
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("preview_alert", false)) { DevPreview.alert = true; App.toast("Marks refreshed") }
     }
 
     /** Debug builds only: `--es capture_name x --es capture_path /vtop/... --es capture_mode get|post` saves that read-only page. */
@@ -149,14 +165,20 @@ class MainActivity : ComponentActivity() {
 object DevPreview {
     var onboarding by androidx.compose.runtime.mutableStateOf(false)
     var notices by androidx.compose.runtime.mutableStateOf(false)
+    var page by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var alert by androidx.compose.runtime.mutableStateOf(false)
 }
 
-/** Which tab is showing; the dock and shortcuts set it too. */
+/** Which tab is showing. */
 object Tabs {
     var index by androidx.compose.runtime.mutableIntStateOf(0)
 }
 
 @Composable
+private fun dotTabItems() = com.minimallabs.vsync.ui.dot.DotIcons.let {
+    listOf(TabItem("For You", it.Home), TabItem("Timetable", it.Timetable), TabItem("Academics", it.Academics), TabItem("Account", it.Account))
+}
+
 private fun tabItems() = listOf(
     // Outline when idle, filled when selected.
     TabItem("For You", Icons.Outlined.Home, Icons.Rounded.Home),
@@ -172,15 +194,41 @@ private fun Root() {
     LaunchedEffect(Unit) { App.toasts.collect { snack.showSnackbar(it) } }
     val signedIn = App.user != null
     LaunchedEffect(signedIn) { if (!signedIn) { nav.popToRoot(); Tabs.index = 0 } }
+    LaunchedEffect(DevPreview.page, signedIn) {
+        val p = DevPreview.page ?: return@LaunchedEffect
+        if (!signedIn) return@LaunchedEffect
+        nav.popToRoot()
+        nav.push {
+            when (p) {
+                "da" -> com.minimallabs.vsync.feature.da.DigitalAssignmentPage()
+                "outing" -> com.minimallabs.vsync.feature.outing.OutingPage()
+                "faculty" -> com.minimallabs.vsync.feature.academics.FacultyPage()
+                "payments" -> com.minimallabs.vsync.feature.academics.PaymentsPage()
+                "capstone" -> com.minimallabs.vsync.feature.academics.CapstonePage()
+                "skip" -> com.minimallabs.vsync.feature.skip.SkipPlannerPage()
+                "gpa" -> com.minimallabs.vsync.feature.gpa.GpaPlannerPage()
+                "improve" -> com.minimallabs.vsync.feature.gpa.ImproveCgpaPage()
+                "custom" -> com.minimallabs.vsync.feature.account.CustomizationPage()
+                "about" -> com.minimallabs.vsync.feature.account.AboutPage()
+                "otp" -> com.minimallabs.vsync.feature.account.OtpAutofetchPage()
+                "addprofile" -> com.minimallabs.vsync.feature.account.AddProfilePage()
+                "creds" -> com.minimallabs.vsync.feature.account.ManageCredentialsPage()
+                "bio" -> com.minimallabs.vsync.feature.academics.BiometricPage()
+                "messsheet" -> com.minimallabs.vsync.feature.mess.MessSheetPage()
+            }
+        }
+        DevPreview.page = null
+    }
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val dockOn = signedIn && DockSettings.enabled
 
     CompositionLocalProvider(LocalNav provides nav) {
         Box(Modifier.fillMaxSize()) {
             Crossfade(
-                when { signedIn -> 2; com.minimallabs.vsync.feature.auth.LegacyImport.active -> 3; App.prefs.setupSeen -> 1; else -> 0 }, label = "root",
+                // New installs (and signed-out people) see the style choice first; signed-in users get it as an overlay below.
+                when { !App.prefs.styleAsked && !signedIn -> 4; signedIn -> 2; com.minimallabs.vsync.feature.auth.LegacyImport.active -> 3; App.prefs.setupSeen -> 1; else -> 0 }, label = "root",
             ) { screen ->
                 when (screen) {
+                    4 -> com.minimallabs.vsync.feature.auth.StyleChoiceScreen()
                     0 -> OnboardingScreen()
                     1 -> LoginScreen()
                     3 -> com.minimallabs.vsync.feature.auth.LegacyScreen()
@@ -190,8 +238,9 @@ private fun Root() {
             }
             if (signedIn) NavHostLayer(nav)
             if (signedIn) com.minimallabs.vsync.ui.ConnectionBanner()
-            if (dockOn && (!keyboardOpen || OtpPrompt.state.isActive)) ThumbDock()
-            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
+            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp)) { data ->
+                if (App.prefs.uiStyle == "dot") com.minimallabs.vsync.ui.dot.DotToast(data) else androidx.compose.material3.Snackbar(data)
+            }
             if (DevPreview.notices) androidx.compose.foundation.layout.Column(
                 Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 56.dp),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
@@ -208,10 +257,24 @@ private fun Root() {
                 }
                 com.minimallabs.vsync.ui.Notice("Saved on this phone", "Nothing leaves your device.", com.minimallabs.vsync.ui.NoticeKind.Info)
             }
+            if (DevPreview.alert) com.minimallabs.vsync.ui.dot.DotAlert(
+                "LOG OUT?", onDismiss = { DevPreview.alert = false }, confirmLabel = "Log out", onConfirm = { DevPreview.alert = false },
+                text = "You will need to sign in again. Your saved profiles stay on this phone.", destructive = true,
+            )
             if (DevPreview.onboarding) Box(Modifier.fillMaxSize()) { OnboardingScreen(onDone = { DevPreview.onboarding = false }) }
+            // Existing users keep their data and sign-in; the choice slides over the app once (blocks touches underneath).
+            androidx.compose.animation.AnimatedVisibility(
+                signedIn && !App.prefs.styleAsked, Modifier.fillMaxSize(),
+                enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
+            ) {
+                Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+                    com.minimallabs.vsync.feature.auth.StyleChoiceScreen()
+                }
+            }
+            if (AppUpdates.required) com.minimallabs.vsync.ui.UpdateScreen()
             com.minimallabs.vsync.feature.auth.OtpIsland(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, end = 16.dp, top = 6.dp))
             // Above every page, like the Flutter overlay mounted over the Navigator.
-            OtpOverlay(dockActive = dockOn)
+            OtpOverlay()
             AuthFailureDialog()
         }
     }
@@ -253,7 +316,16 @@ private fun MainShell(keyboardOpen: Boolean) {
             !keyboardOpen, Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
         ) {
-            FloatingTabBar(tabItems(), Tabs.index, Modifier.navigationBarsPadding().padding(bottom = 10.dp), scroll) { Tabs.index = it }
+            if (App.prefs.uiStyle == "dot") {
+                // A red dot on Academics while any course is below 75 %.
+                val risk = com.minimallabs.vsync.feature.academics.AttendanceSummary.now().atRisk
+                com.minimallabs.vsync.ui.dot.DotTabBar(
+                    dotTabItems(), Tabs.index, Modifier.navigationBarsPadding().padding(bottom = 10.dp),
+                    badges = if (risk) setOf(2) else emptySet(), scroll = scroll,
+                ) { Tabs.index = it }
+            } else {
+                FloatingTabBar(tabItems(), Tabs.index, Modifier.navigationBarsPadding().padding(bottom = 10.dp), scroll) { Tabs.index = it }
+            }
         }
     }
 }

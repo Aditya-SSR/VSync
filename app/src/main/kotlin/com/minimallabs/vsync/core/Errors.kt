@@ -41,6 +41,7 @@ object Failures {
                 else "No internet connection. Check your Wi-Fi or mobile data and try again."
             "VtopServerError" -> "VTOP is having problems on its side and returned an error. Nothing is wrong with your account or your phone. Try again in a few minutes."
             "MenuUnavailable" -> "VTOP is not serving this page right now. It may be switched off or under maintenance. Your saved data is still here. Try again later."
+            "LayoutChanged" -> "VTOP seems to have changed how this page looks, so VSync can't read it correctly yet. Your saved data is unchanged and still correct as of your last good refresh. An app update is needed, please check the Play Store."
             "SslError" -> "Secure connection to VTOP failed. This is usually a problem with VTOP's certificate or a network that is intercepting the connection. Try another network, or try again later."
             "ResponseReadError" -> "The connection dropped while VTOP was replying. Please try again."
             "AuthenticationFailed", "InvalidCredentials" -> "Invalid username or password. Please check your credentials and try again."

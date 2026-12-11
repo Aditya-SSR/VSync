@@ -55,6 +55,10 @@ fun DigitalAssignmentPage() {
         else { val sem = App.semesterId; AppJson.decodeFromString(App.vtop { it.text("digital_assignments", sem) }) }
     }
     LaunchedEffect(Unit) { load() }
+    if (App.prefs.uiStyle == "dot") {
+        DotDaListPage(loader.value, loader.error, { load() }) { a -> nav.push { AssignmentDetailPage(a) { load() } } }
+        return
+    }
     Page("DA Upload") {
         val rows = loader.value
         when {
@@ -125,7 +129,9 @@ private fun AssignmentDetailPage(assignment: DigitalAssignment, onChanged: () ->
         }
     }
 
-    Page(assignment.courseCode) {
+    val dot = App.prefs.uiStyle == "dot"
+    if (dot) DotDaDetailPage(assignment, busy, message, onUpload = { d -> pendingMode = d.mcode; picker.launch("*/*") }, onDownload = ::download)
+    else Page(assignment.courseCode) {
         Text(assignment.courseTitle, style = MaterialTheme.typography.titleMedium)
         Muted("${assignment.courseType} · ${assignment.faculty}")
         if (busy) CenterLoader()
@@ -139,7 +145,33 @@ private fun AssignmentDetailPage(assignment: DigitalAssignment, onChanged: () ->
     if (askOtp) {
         var otp by remember { mutableStateOf("") }
         var submitting by remember { mutableStateOf(false) }
-        AlertDialog(
+        fun submitOtp() {
+            if (otp.isBlank()) { otpError = "Please enter the OTP"; return }
+            submitting = true
+            scope.launch {
+                try {
+                    val reply = App.vtop { it.text("upload_digital_assignment_otp", otp) }
+                    App.toast(reply.ifBlank { "Assignment uploaded." })
+                    askOtp = false
+                    onChanged()
+                } catch (e: Throwable) {
+                    otpError = if (e is VtopError && e.type == "DigitalAssignmentUploadIncorrectOtp") "Incorrect OTP. Please try again." else Failures.messageFor(e)
+                } finally {
+                    submitting = false
+                }
+            }
+        }
+        if (dot) com.minimallabs.vsync.ui.dot.DotAlert(
+            title = "Verify upload",
+            onDismiss = { if (!submitting) askOtp = false },
+            confirmLabel = if (submitting) "Verifying..." else "Submit",
+            onConfirm = { submitOtp() },
+            text = "Any update to an existing document requires OTP authentication. Enter the 6-digit OTP sent to your registered email.",
+            confirmEnabled = !submitting,
+        ) {
+            DotDaOtpField(otp, { v -> otp = v.filter { it.isDigit() }.take(6) }, otpError)
+        }
+        else AlertDialog(
             onDismissRequest = { if (!submitting) askOtp = false },
             title = { Text("Verify upload") },
             text = {
@@ -151,22 +183,7 @@ private fun AssignmentDetailPage(assignment: DigitalAssignment, onChanged: () ->
                 }
             },
             confirmButton = {
-                TextButton(enabled = !submitting, onClick = {
-                    if (otp.isBlank()) { otpError = "Please enter the OTP"; return@TextButton }
-                    submitting = true
-                    scope.launch {
-                        try {
-                            val reply = App.vtop { it.text("upload_digital_assignment_otp", otp) }
-                            App.toast(reply.ifBlank { "Assignment uploaded." })
-                            askOtp = false
-                            onChanged()
-                        } catch (e: Throwable) {
-                            otpError = if (e is VtopError && e.type == "DigitalAssignmentUploadIncorrectOtp") "Incorrect OTP. Please try again." else Failures.messageFor(e)
-                        } finally {
-                            submitting = false
-                        }
-                    }
-                }) { Text(if (submitting) "Verifying..." else "Submit") }
+                TextButton(enabled = !submitting, onClick = { submitOtp() }) { Text(if (submitting) "Verifying..." else "Submit") }
             },
             dismissButton = { TextButton(enabled = !submitting, onClick = { askOtp = false }) { Text("Cancel") } },
         )

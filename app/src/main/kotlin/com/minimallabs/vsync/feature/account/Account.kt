@@ -51,7 +51,6 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
@@ -100,11 +99,7 @@ import com.minimallabs.vsync.feature.auth.ImapOtpMailbox
 import com.minimallabs.vsync.feature.auth.MailboxSummary
 import com.minimallabs.vsync.feature.auth.OtpPrompt
 import com.minimallabs.vsync.feature.auth.OtpReaderException
-import com.minimallabs.vsync.feature.auth.SemesterYearList
 import com.minimallabs.vsync.feature.calendar.CalendarRepo
-import com.minimallabs.vsync.feature.dock.DockSettings
-import com.minimallabs.vsync.feature.dock.DockShortcuts
-import com.minimallabs.vsync.feature.dock.QuickTaps
 import com.minimallabs.vsync.feature.outing.ConfirmDialog
 import com.minimallabs.vsync.feature.widget.ClassWidget
 import com.minimallabs.vsync.ui.AccentThemes
@@ -142,7 +137,7 @@ import java.util.Locale
 
 const val WEBSITE_URL = "https://v-sync-minimallabs.vercel.app"
 
-private fun greetingFor(hour: Int) = when {
+internal fun greetingFor(hour: Int) = when {
     hour < 5 -> "Up late"
     hour < 12 -> "Good morning"
     hour < 17 -> "Good afternoon"
@@ -220,6 +215,9 @@ fun AccountTab() {
     var showProfiles by remember { mutableStateOf(false) }
 
     Page("", back = false) {
+      if (App.prefs.uiStyle == "dot") {
+        DotSettingsBody(onPickSemester = { pickSemester = true }, onShowProfiles = { showProfiles = true }, onLogout = { confirmLogout = true })
+      } else {
         // Pixel Settings style: a big cookie avatar with initials, the name, then segmented lists.
         val raw = profile?.studentName?.ifBlank { null } ?: App.credentials?.registrationNumber ?: "Student"
         val name = raw.trim().split(' ').filter { it.isNotBlank() }.joinToString(" ") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }
@@ -309,7 +307,6 @@ fun AccountTab() {
         Group("Look and feel") {
             row { ListRow("Appearance", "Colours, dark mode, text size", Lucide.Moon, onClick = { nav.push { AppearancePage() } }) }
             row { ListRow("Customization", "Choose what each page shows", Lucide.Palette, onClick = { nav.push { CustomizationPage() } }) }
-            row { ListRow("Thumb Dock", if (DockSettings.enabled) "On" else null, Lucide.Hand, onClick = { nav.push { ThumbDockPage() } }) }
         }
         Group("Advanced") {
             row { ListRow("Technical", if (App.prefs.lowData) "Low-data mode is on" else "Data saver and diagnostics", Icons.Rounded.Tune, onClick = { nav.push { TechnicalPage() } }) }
@@ -322,41 +319,47 @@ fun AccountTab() {
         Group {
             row { ListRow("Logout", null, Lucide.LogOut, titleColor = LocalStatus.current.danger, chevron = false, onClick = { confirmLogout = true }) }
         }
+      }
     }
 
     if (showProfiles) ProfileSwitcherSheet { showProfiles = false }
 
-    if (confirmLogout) ConfirmDialog(
-        "Log out?", { confirmLogout = false }, "Log out",
-        if (App.profiles.size > 1) "This account's saved data is removed from this phone, and another profile is shown. Your other profiles are not affected."
-        else "Your saved data on this phone is removed.",
-    ) { App.logout() }
+    if (confirmLogout) {
+        val logoutNote = if (App.profiles.size > 1) "This account's saved data is removed from this phone, and another profile is shown. Your other profiles are not affected."
+        else "Your saved data on this phone is removed."
+        if (App.prefs.uiStyle == "dot") com.minimallabs.vsync.ui.dot.DotAlert(
+            "Log out?", onDismiss = { confirmLogout = false }, confirmLabel = "Log out", text = logoutNote, destructive = true,
+            onConfirm = { confirmLogout = false; App.logout() },
+        ) else ConfirmDialog("Log out?", { confirmLogout = false }, "Log out", logoutNote) { App.logout() }
+    }
 
     // Switching semester can need a fresh login, and so a verification code. The code prompt lives in the activity window,
     // which a ModalBottomSheet (its own window, with a scrim) covers: so while a code is asked for, the sheet steps aside.
     val askingForCode = switching && OtpPrompt.state.isActive
     if (pickSemester && !askingForCode) {
         val semesters = remember { Semesters.all() }
-        ModalBottomSheet(
-            // Always closable: leaving while it works abandons the switch (and a pending code) instead of trapping the student.
-            onDismissRequest = {
-                if (switching) {
-                    switchJob?.cancel(); switchJob = null
-                    OtpPrompt.cancel()
-                    switching = false
-                }
-                pickSemester = false
-            },
-            containerColor = MaterialTheme.colorScheme.background,
-        ) {
+        val dot = App.prefs.uiStyle == "dot"
+        // Always closable: leaving while it works abandons the switch (and a pending code) instead of trapping the student.
+        val dismissSheet: () -> Unit = {
+            if (switching) {
+                switchJob?.cancel(); switchJob = null
+                OtpPrompt.cancel()
+                switching = false
+            }
+            pickSemester = false
+        }
+        val sheetBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Semester", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 4.dp))
-                switchError?.let { ErrorLine(it) }
-                if (switching) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                if (dot) Text(
+                    "SEMESTER", style = com.minimallabs.vsync.ui.dot.DotType.title.copy(fontSize = 28.sp, lineHeight = 32.sp),
+                    modifier = Modifier.padding(start = 4.dp),
+                ) else Text("Semester", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 4.dp))
+                switchError?.let { if (dot) DotAccError(it) else ErrorLine(it) }
+                if (switching) { if (dot) DotAccBusy() else CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally)) }
                 if (semesters.isEmpty()) Detail("No semesters saved. Try again after the next sync.")
-                else SemesterYearList(semesters, Semesters.selected()?.id) { s: SemesterInfo ->
-                    if (switching) return@SemesterYearList
-                    val c = App.credentials ?: return@SemesterYearList
+                else SemesterPicker(semesters, Semesters.selected()?.id) { s: SemesterInfo ->
+                    if (switching) return@SemesterPicker
+                    val c = App.credentials ?: return@SemesterPicker
                     switching = true; switchError = null
                     switchJob = scope.launch {
                         try {
@@ -380,12 +383,14 @@ fun AccountTab() {
                 }
             }
         }
+        if (dot) com.minimallabs.vsync.ui.dot.DotSheet(dismissSheet, sheetBody)
+        else ModalBottomSheet(onDismissRequest = dismissSheet, containerColor = MaterialTheme.colorScheme.background, content = sheetBody)
     }
 }
 
 /** The VTOP photo, decoded off the main thread once per photo; null while decoding or when there is none. */
 @Composable
-private fun rememberProfilePhoto(base64: String): androidx.compose.ui.graphics.ImageBitmap? {
+internal fun rememberProfilePhoto(base64: String): androidx.compose.ui.graphics.ImageBitmap? {
     val photo by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, base64) {
         value = if (base64.isBlank()) null else withContext(kotlinx.coroutines.Dispatchers.Default) {
             runCatching {
@@ -399,16 +404,33 @@ private fun rememberProfilePhoto(base64: String): androidx.compose.ui.graphics.I
 
 @Composable
 fun AppearancePage() {
+    if (App.prefs.uiStyle == "dot") { DotAppearancePage(); return }
     val p = App.prefs
     val context = LocalContext.current
     var icon by remember { mutableStateOf(runCatching { AppIcons.current(context) }.getOrDefault("default")) }
+    val dot = p.uiStyle == "dot"
     Page("Appearance") {
+        Text("Style", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+        com.minimallabs.vsync.ui.Segmented(listOf("Pixel", "Dot"), if (dot) 1 else 0) { i -> App.updatePrefs { it.copy(uiStyle = if (i == 1) "dot" else "pixel") } }
+        Detail(
+            if (dot) "Dot is in beta and experimental, so expect rough edges. Monochrome and true black, with dot-matrix type. Pixel brings back Material colours and soft shapes."
+            else "Pixel: Material colours and soft shapes. Dot is a monochrome, dot-matrix look, in beta and experimental.",
+            Modifier.padding(horizontal = 16.dp),
+        )
         ThemeModeControl()
-        Text("Palette", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
-        PalettePicker(Modifier.padding(vertical = 4.dp))
-        Detail("Auto follows your phone: Rose in light mode, Cobalt in dark mode. The rest are fixed colours.", Modifier.padding(horizontal = 16.dp))
-        Group {
-            row { ListRow("Pure black", "In dark mode, for OLED screens", Icons.Rounded.DarkMode, checked = p.pureBlack, onCheckedChange = { on -> App.updatePrefs { it.copy(pureBlack = on) } }) }
+        if (dot) {
+            Text("Font", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+            val fonts = listOf("roboto", "jetbrains", "geist")
+            com.minimallabs.vsync.ui.Segmented(listOf("Roboto Mono", "JetBrains Mono", "Geist"), fonts.indexOf(p.dotFont).coerceAtLeast(0)) { i -> App.updatePrefs { it.copy(dotFont = fonts[i]) } }
+            Detail("The face for text in the Dot style. The two mono faces set everything in one width; Geist keeps a proportional body.", Modifier.padding(horizontal = 16.dp))
+        }
+        if (!dot) {
+            Text("Palette", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+            PalettePicker(Modifier.padding(vertical = 4.dp))
+            Detail("Auto follows your phone: Rose in light mode, Cobalt in dark mode. The rest are fixed colours.", Modifier.padding(horizontal = 16.dp))
+            Group {
+                row { ListRow("Pure black", "In dark mode, for OLED screens", Icons.Rounded.DarkMode, checked = p.pureBlack, onCheckedChange = { on -> App.updatePrefs { it.copy(pureBlack = on) } }) }
+            }
         }
         Group("Text size") {
             row {
@@ -475,6 +497,7 @@ private fun AppIconCard(v: AppIcons.Variant, on: Boolean, modifier: Modifier, on
 
 @Composable
 fun CustomizationPage() {
+    if (App.prefs.uiStyle == "dot") { DotCustomizationPage(); return }
     val p = App.prefs
     Page("Customization") {
         FeatureGroup("For You", HomeSwitches)
@@ -485,46 +508,10 @@ fun CustomizationPage() {
     }
 }
 
-@Composable
-fun ThumbDockPage() {
-    Page("Thumb Dock") {
-        Group(footer = "A handle on the edge of the screen. Tap it for the menu, or hold it and slide to any page. Drag the handle to move it to either edge.") {
-            row { ListRow("Thumb Dock", null, Icons.Rounded.PanTool, checked = DockSettings.enabled, onCheckedChange = { DockSettings.turn(it) }) }
-        }
-        Group("Quick taps", footer = "Tap the handle twice or three times in a row to jump straight to a page, from anywhere. The dots on the handle light up as you tap.") {
-            row { QuickTapRow("Double tap", DockSettings.doubleTap) { DockSettings.chooseDoubleTap(it) } }
-            row { QuickTapRow("Triple tap", DockSettings.tripleTap) { DockSettings.chooseTripleTap(it) } }
-        }
-        Group("Academics shortcuts", footer = "Attendance and Marks always stay. Choose up to ${DockSettings.MAX - DockSettings.locked.size} more.") {
-            for (s in DockShortcuts.all) row {
-                val locked = s.id in DockSettings.locked
-                ListRow(s.label, if (locked) "Always shown" else null, s.icon, checked = s.id in DockSettings.shortcuts,
-                    onCheckedChange = if (locked) null else ({ _ -> DockSettings.toggle(s.id) }))
-            }
-        }
-    }
-}
-
-/** One quick-tap setting: the row shows where it goes; tapping it opens a menu of places. */
-@Composable
-private fun QuickTapRow(title: String, current: String, onPick: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val dest = QuickTaps.all.firstOrNull { it.id == current } ?: QuickTaps.none
-    Box {
-        ListRow(title, QuickTaps.label(current), dest.icon, onClick = { open = true })
-        androidx.compose.material3.DropdownMenu(open, { open = false }) {
-            for (d in QuickTaps.all) androidx.compose.material3.DropdownMenuItem(
-                text = { Text(d.label) },
-                leadingIcon = { Icon(d.icon, null, Modifier.size(20.dp)) },
-                onClick = { onPick(d.id); open = false },
-            )
-        }
-    }
-}
-
 /** The builders, the stack, and nothing else. */
 @Composable
-private fun AboutPage() {
+internal fun AboutPage() {
+    if (App.prefs.uiStyle == "dot") { DotAboutPage(); return }
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     Page("About") {

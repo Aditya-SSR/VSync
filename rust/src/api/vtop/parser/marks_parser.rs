@@ -1,5 +1,6 @@
 use super::super::types::*;
-use scraper::{ElementRef, Html, Selector};
+use super::table::{find_layout, Column};
+use scraper::{Html, Selector};
 use std::sync::LazyLock;
 
 static COURSE_ROWS: LazyLock<Selector> =
@@ -9,14 +10,26 @@ static CELLS: LazyLock<Selector> =
 static DETAIL_ROWS: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("tr.tableContent-level1").expect("valid selector"));
 
-/// The text of a cell with VTOP's tabs and line breaks removed, or an empty
-/// string when the cell is not there.
-fn cell_text(cell: Option<&ElementRef>) -> String {
-    cell.map(|e| e.text().collect::<Vec<_>>().join(""))
-        .unwrap_or_default()
-        .trim()
-        .replace(['\t', '\n'], "")
-}
+/// The columns of the course table (outer) and of each course's marks table
+/// (nested), found by header text with the old positions as the fallback.
+const COURSE_COLUMNS: [Column; 6] = [
+    Column::optional(&["sl no", "s no"], 0),
+    Column::required(&["course code"], 2),
+    Column::required(&["course title"], 3),
+    Column::required(&["course type"], 4),
+    Column::required(&["faculty"], 6),
+    Column::required(&["slot"], 7),
+];
+const DETAIL_COLUMNS: [Column; 8] = [
+    Column::optional(&["sl no", "s no"], 0),
+    Column::required(&["mark title"], 1),
+    Column::required(&["max mark", "max"], 2),
+    Column::required(&["weightage"], 3),
+    Column::required(&["status"], 4),
+    Column::required(&["scored mark", "scored"], 5),
+    Column::required(&["weightage mark"], 6),
+    Column::optional(&["remark"], 7),
+];
 
 /// Parses the marks page.
 ///
@@ -29,6 +42,8 @@ fn cell_text(cell: Option<&ElementRef>) -> String {
 /// what it contains, and a missing cell reads as empty rather than aborting.
 pub fn parse_marks(html: String) -> Vec<Marks> {
     let document = Html::parse_document(&html);
+    let course_layout = find_layout(&document, &COURSE_COLUMNS);
+    let detail_layout = find_layout(&document, &DETAIL_COLUMNS);
     let mut courses: Vec<Marks> = Vec::new();
     let mut current: Option<Marks> = None;
 
@@ -46,14 +61,14 @@ pub fn parse_marks(html: String) -> Vec<Marks> {
                 .map(|detail| {
                     let cells: Vec<_> = detail.select(&CELLS).collect();
                     MarksRecordEach {
-                        serial_number: cell_text(cells.first()),
-                        mark_title: cell_text(cells.get(1)),
-                        max_mark: cell_text(cells.get(2)),
-                        weightage: cell_text(cells.get(3)),
-                        status: cell_text(cells.get(4)),
-                        scored_mark: cell_text(cells.get(5)),
-                        weightage_mark: cell_text(cells.get(6)),
-                        remark: cell_text(cells.get(7)),
+                        serial_number: detail_layout.text(&cells, 0),
+                        mark_title: detail_layout.text(&cells, 1),
+                        max_mark: detail_layout.text(&cells, 2),
+                        weightage: detail_layout.text(&cells, 3),
+                        status: detail_layout.text(&cells, 4),
+                        scored_mark: detail_layout.text(&cells, 5),
+                        weightage_mark: detail_layout.text(&cells, 6),
+                        remark: detail_layout.text(&cells, 7),
                     }
                 })
                 .collect();
@@ -63,7 +78,7 @@ pub fn parse_marks(html: String) -> Vec<Marks> {
         let cells: Vec<_> = row.select(&CELLS).collect();
         // A course row has the code, title, type, faculty and slot columns; a
         // row narrower than that is a notice or a spacer, not a course.
-        if cells.len() < 8 {
+        if cells.len() < course_layout.min_cells() {
             continue;
         }
 
@@ -71,12 +86,12 @@ pub fn parse_marks(html: String) -> Vec<Marks> {
             courses.push(done);
         }
         current = Some(Marks {
-            serial_number: cell_text(cells.first()),
-            course_code: cell_text(cells.get(2)),
-            course_title: cell_text(cells.get(3)),
-            course_type: cell_text(cells.get(4)),
-            faculty: cell_text(cells.get(6)),
-            slot: cell_text(cells.get(7)),
+            serial_number: course_layout.text(&cells, 0),
+            course_code: course_layout.text(&cells, 1),
+            course_title: course_layout.text(&cells, 2),
+            course_type: course_layout.text(&cells, 3),
+            faculty: course_layout.text(&cells, 4),
+            slot: course_layout.text(&cells, 5),
             details: vec![],
         });
     }

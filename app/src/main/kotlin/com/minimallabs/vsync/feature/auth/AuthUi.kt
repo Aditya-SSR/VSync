@@ -186,6 +186,7 @@ object SemesterGrouping {
 /** Collapsible year groups; the year holding [selectedId] (or the newest) starts open. */
 @Composable
 fun SemesterYearList(semesters: List<SemesterInfo>, selectedId: String?, onPick: (SemesterInfo) -> Unit) {
+    if (App.prefs.uiStyle == "dot") { DotSemesterYearList(semesters, selectedId, onPick); return }
     val years = remember(semesters) { SemesterGrouping.group(semesters) }
     var open by remember(years) { mutableStateOf(years.firstOrNull { it.contains(selectedId) }?.label ?: years.firstOrNull()?.label) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -247,6 +248,7 @@ private fun InsetField(
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoginScreen() {
+    if (App.prefs.uiStyle == "dot") { DotLoginScreen(); return }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var username by rememberSaveable { mutableStateOf("") }
@@ -407,6 +409,7 @@ private fun CodeField(code: String, enabled: Boolean, onChange: (String) -> Unit
 
 @Composable
 fun OtpOverlay(dockActive: Boolean = false, bottomInset: androidx.compose.ui.unit.Dp = 96.dp) {
+    if (App.prefs.uiStyle == "dot") { DotOtpOverlay(); return }
     val c = OtpPrompt.state
     if (!c.isActive) return
     // Collapsed: nothing floats here. The island at the top shows the OTP and the time left, and tapping it brings this sheet back.
@@ -473,6 +476,7 @@ fun OtpOverlay(dockActive: Boolean = false, bottomInset: androidx.compose.ui.uni
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OtpIsland(modifier: Modifier = Modifier) {
+    if (App.prefs.uiStyle == "dot") { DotOtpIsland(modifier); return }
     val c = OtpPrompt.state
     val working = c.isActive && c.minimized && (c.autoPhase == null || c.autoPhase == OtpAutoPhase.Fetching || c.autoPhase == OtpAutoPhase.Verifying)
     // Collapsed but not being read from Gmail (failed, off, expired): the island just says "Enter OTP" and the time left.
@@ -604,6 +608,7 @@ private fun AutoRow(text: String) {
 /** Shown when VTOP rejects the saved credentials (wrong password, account locked). */
 @Composable
 fun AuthFailureDialog() {
+    if (App.prefs.uiStyle == "dot") { DotAuthFailureDialog(); return }
     var message by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { App.session.onAuthFailure.collect { message = it.ifBlank { "Invalid username or password." } } }
     val m = message ?: return

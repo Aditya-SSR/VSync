@@ -56,7 +56,6 @@ import com.minimallabs.vsync.core.Semesters
 import com.minimallabs.vsync.data.Credentials
 import com.minimallabs.vsync.data.SemesterInfo
 import com.minimallabs.vsync.feature.auth.AuthRepo
-import com.minimallabs.vsync.feature.auth.SemesterYearList
 import com.minimallabs.vsync.feature.calendar.CalendarRepo
 import com.minimallabs.vsync.feature.outing.ConfirmDialog
 import com.minimallabs.vsync.ui.AppCard
@@ -95,6 +94,10 @@ internal fun CredentialField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onDone: (() -> Unit)? = null,
 ) {
+    if (com.minimallabs.vsync.core.App.prefs.uiStyle == "dot") {
+        DotCredentialField(value, onChange, label, modifier, secret, show, onToggleShow, enabled, keyboardOptions, onDone)
+        return
+    }
     val scheme = MaterialTheme.colorScheme
     TextField(
         value = value, onValueChange = onChange, modifier = modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
@@ -123,6 +126,7 @@ internal fun CredentialField(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileSwitcherSheet(onDismiss: () -> Unit) {
+    if (com.minimallabs.vsync.core.App.prefs.uiStyle == "dot") { DotProfileSwitcherSheet(onDismiss); return }
     val nav = LocalNav.current
     val ticks = rememberTicks()
     var removing by remember { mutableStateOf<ProfileSummary?>(null) }
@@ -280,7 +284,14 @@ fun AddProfilePage() {
 
     Page("Add profile", subtitle = "Another VTOP account, kept apart from the ones you already have.") {
         val list = semesters
-        if (list == null) {
+        if (App.prefs.uiStyle == "dot") {
+            DotAddProfileBody(
+                reg, { reg = it }, password, { password = it }, show, { show = !show }, busy, error, status, semesters,
+                KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                onContinue = { check() }, onPick = { finish(it) }, onReset = { semesters = null; App.session.resetClient() },
+            )
+        } else if (list == null) {
             AppCard(container = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BreathingBlob(Blob.Clover, Blob.Cookie, size = 56.dp, container = MaterialTheme.colorScheme.tertiaryContainer) {
@@ -309,7 +320,7 @@ fun AddProfilePage() {
                 CenterLoader()
                 Detail(status, Modifier.align(Alignment.CenterHorizontally))
             } else {
-                SemesterYearList(list, null) { finish(it) }
+                SemesterPicker(list, null) { finish(it) }
                 TextAction("Use a different account", Modifier.align(Alignment.CenterHorizontally)) { semesters = null; App.session.resetClient() }
             }
         }
@@ -392,6 +403,16 @@ fun ManageCredentialsPage() {
     }
 
     Page("Credentials", subtitle = "The login this profile uses to reach VTOP.") {
+        if (App.prefs.uiStyle == "dot") {
+            DotManageCredentialsBody(
+                c, reg, { reg = it }, password, { password = it }, show, { show = !show },
+                busy, error, demo, regChanged, valid && changed && !demo,
+                KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                onSave = { save() },
+            )
+            return@Page
+        }
         AppCard(container = scheme.primaryContainer) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ShapeTile(Blob.Gem, size = 58.dp, container = scheme.primary) {
@@ -421,8 +442,11 @@ fun ManageCredentialsPage() {
         PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = valid && changed && !demo, busy = busy) { save() }
     }
 
-    if (confirmReplace) ConfirmDialog(
-        "Use $newReg for this profile?", { confirmReplace = false }, "Replace",
-        "The saved data for ${c.registrationNumber} on this phone is replaced by $newReg's. Your other profiles are not affected.",
-    ) { replaceProfile() }
+    if (confirmReplace) {
+        val message = "The saved data for ${c.registrationNumber} on this phone is replaced by $newReg's. Your other profiles are not affected."
+        if (App.prefs.uiStyle == "dot") com.minimallabs.vsync.ui.dot.DotAlert(
+            "Use $newReg for this profile?", onDismiss = { confirmReplace = false }, confirmLabel = "Replace", text = message, destructive = true,
+            onConfirm = { confirmReplace = false; replaceProfile() },
+        ) else ConfirmDialog("Use $newReg for this profile?", { confirmReplace = false }, "Replace", message) { replaceProfile() }
+    }
 }

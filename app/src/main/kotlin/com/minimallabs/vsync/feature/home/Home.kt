@@ -123,6 +123,7 @@ fun HomeTab() {
     Page("", back = false, onRefresh = { loader.run { TimetableRepo.refresh() } }, refreshing = loader.loading) {
         Spacer(Modifier.height(8.dp))
         loader.error?.let { ErrorLine(it) }
+        if (p.uiStyle == "dot") { DotHomeBody(now); return@Page }
         Box(Modifier.staggerIn(0, "home")) { ClassSlider(now) }
         Box(Modifier.staggerIn(1, "home")) { QuickTiles(now) }
 
@@ -363,6 +364,7 @@ private fun ClassSlide(c: Day, index: Int, minute: Int, @Suppress("UNUSED_PARAME
  */
 @Composable
 internal fun MilestoneCard(m: Milestone, now: Long, index: Int = 0) {
+    if (App.prefs.uiStyle == "dot") { DotMilestoneCard(m, now); return }
     val scheme = MaterialTheme.colorScheme
     val tones = listOf(
         scheme.primaryContainer to scheme.onPrimaryContainer,
@@ -418,7 +420,8 @@ internal fun MilestoneCard(m: Milestone, now: Long, index: Int = 0) {
 }
 
 @Composable
-private fun ManageMilestonesPage() {
+internal fun ManageMilestonesPage() {
+    if (App.prefs.uiStyle == "dot") { DotManageMilestonesPage(); return }
     val nav = LocalNav.current
     var confirm by remember { mutableStateOf<Milestone?>(null) }
     Page("Countdowns") {
@@ -435,7 +438,8 @@ private fun ManageMilestonesPage() {
 }
 
 @Composable
-private fun AddMilestonePage() {
+internal fun AddMilestonePage() {
+    if (App.prefs.uiStyle == "dot") { DotAddMilestonePage(); return }
     val nav = LocalNav.current
     var title by remember { mutableStateOf("") }
     var info by remember { mutableStateOf("") }

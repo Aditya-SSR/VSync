@@ -65,23 +65,35 @@ fun SkipPlannerPage() {
         closedDays = AttendanceProjection.closedDays(months),
     ) else null
 
+    val onLeave: (LocalDateTime) -> Unit = { picked ->
+        leaveAt = picked
+        val back = returnAt
+        // Keep "back" after "leaving": default to the next morning.
+        if (back == null || !back.isAfter(picked)) returnAt = picked.toLocalDate().plusDays(1).atStartOfDay()
+    }
+    val onBack: (LocalDateTime) -> Unit = { picked ->
+        val leave = leaveAt
+        if (leave != null && !picked.isAfter(leave)) note = "Pick a time after you leave."
+        else { returnAt = picked; note = null }
+    }
+    if (App.prefs.uiStyle == "dot") {
+        DotSkipPage(
+            leaveAt, returnAt, note, onLeave, onBack,
+            onReset = { leaveAt = null; returnAt = null; note = null },
+            calendarMissing = months.isEmpty(), calendarLoading = CalendarRepo.loading,
+            onRetryCalendar = { scope.launch { runCatching { CalendarRepo.refresh() } } },
+            plan = plan, isFat = endOfTerm?.isFat == true,
+        )
+        return
+    }
     Page("Skip planner", actions = {
         if (leaveAt != null) TextButton(onClick = { leaveAt = null; returnAt = null; note = null }) { Text("Reset") }
     }) {
         Muted("Pick when you leave and when you are back. A class counts as missed if it starts between the two times, and the academic calendar takes out holidays.")
         AppCard {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                MomentField("Leaving", leaveAt, "Leaving at") { picked ->
-                    leaveAt = picked
-                    val back = returnAt
-                    // Keep "back" after "leaving": default to the next morning.
-                    if (back == null || !back.isAfter(picked)) returnAt = picked.toLocalDate().plusDays(1).atStartOfDay()
-                }
-                MomentField("Back on", returnAt, "Back at") { picked ->
-                    val leave = leaveAt
-                    if (leave != null && !picked.isAfter(leave)) note = "Pick a time after you leave."
-                    else { returnAt = picked; note = null }
-                }
+                MomentField("Leaving", leaveAt, "Leaving at", onChange = onLeave)
+                MomentField("Back on", returnAt, "Back at", onChange = onBack)
                 note?.let { Text(it, color = LocalStatus.current.danger, style = MaterialTheme.typography.bodySmall) }
             }
         }

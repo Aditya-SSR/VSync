@@ -17,8 +17,8 @@ android {
         if (providers.gradleProperty("vsync.dev").orNull == "true") applicationIdSuffix = ".dev"
         minSdk = 24
         targetSdk = 36
-        versionCode = 202 // 2.1.1. Flutter's last was 1.5.1+15; every store release after must stay above the previous one
-        versionName = "2.1.1"
+        versionCode = 203 // 2.2.0. Flutter's last was 1.5.1+15; every store release after must stay above the previous one
+        versionName = "2.2.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
@@ -70,6 +70,7 @@ dependencies {
     implementation("androidx.graphics:graphics-shapes:1.1.0")
     // Seed-colour palettes for the non-wallpaper themes (and Android 11 and below).
     implementation("com.materialkolor:material-kolor:5.0.1")
+    implementation("com.composables:icons-lucide-cmp:2.2.1")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.15.0")
     // Chrome Custom Tabs: web links open in a tab over the app, exactly as the Flutter app does (url_launcher).
