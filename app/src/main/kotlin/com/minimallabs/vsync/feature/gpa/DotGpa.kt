@@ -57,6 +57,8 @@ import com.minimallabs.vsync.ui.dot.DotIcons
 import com.minimallabs.vsync.ui.dot.DotRow
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.dotLit
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import com.minimallabs.vsync.ui.dot.restroked
 import kotlin.math.roundToInt
@@ -86,10 +88,10 @@ internal fun DotGradeStrip(selected: PlannerGrade?, onPick: (PlannerGrade) -> Un
             val on = g == selected
             Box(
                 Modifier.weight(1f).height(38.dp).clip(CircleShape)
-                    .let { if (on) it.background(c.invert) else it.border(1.dp, c.outline, CircleShape) }
+                    .let { if (on) it.dotLit(CircleShape) else it.border(1.dp, c.outline, CircleShape) }
                     .clickable { onPick(g) },
                 contentAlignment = Alignment.Center,
-            ) { MonoLabel(g.letter, color = if (on) c.onInvert else c.textSecondary, style = DotType.label) }
+            ) { MonoLabel(g.letter, color = if (on) c.onLit else c.textSecondary, style = DotType.label) }
         }
     }
 }
@@ -187,8 +189,8 @@ private fun GpaDotSlider(value: Double, onChange: (Double) -> Unit) {
 @Composable
 private fun GpaHero(label: String, right: String, value: Double, now: Double, target: Double?, delta: Double?, figures: List<Pair<String, String>>) {
     val c = LocalDot.current
-    val ink = c.onInvert
-    val soft = c.onInvert.copy(alpha = 0.6f)
+    val ink = c.onLit
+    val soft = c.onLit.copy(alpha = 0.6f)
     DotCard(inverted = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             MonoLabel(label, Modifier.weight(1f), color = ink, style = DotType.labelSmall)

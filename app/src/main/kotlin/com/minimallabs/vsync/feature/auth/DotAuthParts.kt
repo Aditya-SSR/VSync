@@ -65,6 +65,8 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Utensils
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.dotLit
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import com.minimallabs.vsync.ui.dot.restroked
 import kotlin.math.PI
@@ -215,14 +217,14 @@ internal fun DotAuthButton(text: String, modifier: Modifier = Modifier, enabled:
     val active = enabled && !busy
     Box(
         modifier.height(56.dp).clip(CircleShape)
-            .background(if (enabled || busy) c.invert else c.outline)
+            .let { if (enabled || busy) it.dotLit(CircleShape) else it.background(c.outline) }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = active, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (busy) DotAuthBusyDots(c.onInvert)
+        if (busy) DotAuthBusyDots(c.onLit)
         else Text(
             text, style = DotType.cardTitle.copy(fontSize = 16.sp, lineHeight = 22.sp),
-            color = if (enabled) c.onInvert else c.textTertiary, maxLines = 1,
+            color = if (enabled) c.onLit else c.textTertiary, maxLines = 1,
         )
     }
 }

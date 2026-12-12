@@ -322,11 +322,11 @@ internal fun DotAttendanceMonthCard(details: List<AttendanceDetail>, emptyReason
         DotDivider()
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(c.invert))
+            Box(Modifier.size(10.dp).clip(CircleShape).background(c.safe))
             Spacer(Modifier.width(7.dp))
             MonoLabel("Attended", style = DotType.labelSmall)
             Spacer(Modifier.width(18.dp))
-            Box(Modifier.size(10.dp).clip(CircleShape).border(1.5.dp, c.accent, CircleShape))
+            Box(Modifier.size(10.dp).clip(CircleShape).background(c.accent))
             Spacer(Modifier.width(7.dp))
             MonoLabel("Missed", style = DotType.labelSmall)
             if (months.size > 1) {
@@ -382,15 +382,12 @@ private fun DotCalMonthGrid(month: YearMonth, byDay: Map<LocalDate, Boolean>) {
                             val date = month.atDay(day)
                             val state = byDay[date]
                             val isToday = date == today
-                            val fill: Color = if (state == true) c.invert else Color.Transparent
-                            val ring: Color? = when {
-                                state == false -> c.accent
-                                state == null && isToday -> c.outlineStrong
-                                else -> null
-                            }
+                            // Attended = a green circle, missed = a red circle; days with no class stay quiet.
+                            val fill: Color = when (state) { true -> c.safe; false -> c.accent; null -> Color.Transparent }
+                            val ring: Color? = if (state == null && isToday) c.outlineStrong else null
                             val ink: Color = when {
-                                state == true -> c.onInvert
-                                state == false -> c.accent
+                                state == true -> if (c.dark) Color.Black else Color.White
+                                state == false -> Color.White
                                 isToday -> c.text
                                 else -> c.textTertiary
                             }

@@ -175,7 +175,14 @@ fun DotBar(
 val DotCardShape = RoundedCornerShape(28.dp)
 val DotTileShape = RoundedCornerShape(24.dp)
 
-/** A card: filled, hairline border, no shadow. [inverted] is the white-on-black hero variant. */
+/** The lit look on any shape: a raised fill and a bright hairline (see [lit]). Use it instead of a big white fill. */
+@Composable
+fun Modifier.dotLit(shape: Shape, alpha: Float = 1f): Modifier {
+    val c = LocalDot.current
+    return this.background(c.lit.copy(alpha = alpha), shape).border(1.dp, c.litEdge.copy(alpha = alpha), shape)
+}
+
+/** A card: filled, hairline border, no shadow. [inverted] is the lit hero variant (graphite + bright edge in dark mode). */
 @Composable
 fun DotCard(
     modifier: Modifier = Modifier,
@@ -183,6 +190,8 @@ fun DotCard(
     inverted: Boolean = false,
     shape: Shape = DotCardShape,
     padding: PaddingValues = PaddingValues(20.dp),
+    /** A brighter, thicker hairline for the one card that is "live", instead of filling it white. */
+    highlight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalDot.current
@@ -190,7 +199,7 @@ fun DotCard(
     val pressed by source.collectIsPressedAsState()
     val fill by animateColorAsState(
         when {
-            inverted -> if (pressed) c.text.copy(alpha = 0.86f) else c.invert
+            inverted -> if (pressed) lerp(c.lit, c.text, 0.12f) else c.lit
             pressed -> c.surfaceHigh
             else -> c.surface
         },
@@ -200,7 +209,13 @@ fun DotCard(
     Column(
         modifier.graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape).background(fill)
-            .let { if (inverted) it else it.border(1.dp, c.outline, shape) }
+            .let {
+                when {
+                    inverted -> if (c.dark) it.border(1.5.dp, c.litEdge, shape) else it
+                    highlight -> it.border(1.5.dp, c.text.copy(alpha = 0.7f), shape)
+                    else -> it.border(1.dp, c.outline, shape)
+                }
+            }
             .let { if (onClick != null) it.clickable(source, null, onClick = onClick) else it }
             .padding(padding),
         content = content,
@@ -320,7 +335,7 @@ fun DotSegmented(labels: List<String>, selected: Int, modifier: Modifier = Modif
         modifier.fillMaxWidth().height(46.dp).clip(CircleShape).background(c.surface).border(1.dp, c.outline, CircleShape).padding(4.dp),
     ) {
         val slot = maxWidth / labels.size
-        Box(Modifier.offset(x = slot * pos).width(slot).fillMaxHeight().clip(CircleShape).background(c.invert))
+        Box(Modifier.offset(x = slot * pos).width(slot).fillMaxHeight().clip(CircleShape).dotLit(CircleShape))
         Row(Modifier.fillMaxSize()) {
             labels.forEachIndexed { i, label ->
                 val near = (1f - abs(pos - i)).coerceIn(0f, 1f)
@@ -329,7 +344,7 @@ fun DotSegmented(labels: List<String>, selected: Int, modifier: Modifier = Modif
                         .clickable(remember { MutableInteractionSource() }, null) { if (i != selected) { ticks.select(); onSelect(i) } },
                     contentAlignment = Alignment.Center,
                 ) {
-                    MonoLabel(label, color = lerp(c.textSecondary, c.onInvert, near), style = DotType.labelSmall)
+                    MonoLabel(label, color = lerp(c.textSecondary, c.onLit, near), style = DotType.labelSmall)
                 }
             }
         }

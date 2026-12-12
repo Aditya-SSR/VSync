@@ -268,7 +268,7 @@ internal fun DotOtpIsland(modifier: Modifier = Modifier) {
             Modifier
                 .animateContentSize(spring(dampingRatio = 0.75f, stiffness = 380f))
                 .then(if (mode == 1) Modifier.fillMaxWidth() else Modifier)
-                .clip(shape).background(Color.Black).border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+                .clip(shape).background(Color.Black).border(1.dp, Color.White.copy(alpha = 0.4f), shape)
                 .then(if (working) Modifier.clickable { open = !open } else if (waiting) Modifier.clickable { OtpPrompt.reopen() } else Modifier),
         ) {
             when (mode) {

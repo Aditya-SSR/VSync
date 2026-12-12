@@ -27,6 +27,8 @@ import com.minimallabs.vsync.ui.dot.DotCard
 import com.minimallabs.vsync.ui.dot.DotIcons
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.dotLit
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import com.minimallabs.vsync.ui.dot.restroked
 import com.composables.icons.lucide.Lucide as LucideSet
@@ -81,15 +83,15 @@ internal fun DotNotice(
         if (action != null && onAction != null) {
             Spacer(Modifier.height(14.dp))
             Row(
-                Modifier.clip(CircleShape).background(c.invert).clickable(onClick = onAction)
+                Modifier.clip(CircleShape).dotLit(CircleShape).clickable(onClick = onAction)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (problem) {
-                    Icon(DotIcons.Sync, null, Modifier.size(16.dp), tint = c.onInvert)
+                    Icon(DotIcons.Sync, null, Modifier.size(16.dp), tint = c.onLit)
                     Spacer(Modifier.width(8.dp))
                 }
-                MonoLabel(action, color = c.onInvert, style = DotType.label)
+                MonoLabel(action, color = c.onLit, style = DotType.label)
             }
         }
     }

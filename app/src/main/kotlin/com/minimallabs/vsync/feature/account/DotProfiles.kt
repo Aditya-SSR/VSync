@@ -66,6 +66,7 @@ import com.minimallabs.vsync.ui.dot.DotRing
 import com.minimallabs.vsync.ui.dot.DotSheet
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import com.minimallabs.vsync.ui.dot.restroked
 import com.minimallabs.vsync.ui.rememberTicks
@@ -262,14 +263,14 @@ internal fun DotProfileSwitcherSheet(onDismiss: () -> Unit) {
 @Composable
 private fun DotProfileRow(p: ProfileSummary, active: Boolean, onSwitch: () -> Unit, onRemove: () -> Unit) {
     val c = LocalDot.current
-    val ink = if (active) c.onInvert else c.text
-    val quiet = if (active) c.onInvert.copy(alpha = 0.65f) else c.textSecondary
+    val ink = if (active) c.onLit else c.text
+    val quiet = if (active) c.onLit.copy(alpha = 0.65f) else c.textSecondary
     val trash = remember { Lucide.Trash.restroked(1.4f) }
     DotCard(Modifier.fillMaxWidth(), onClick = onSwitch, inverted = active, padding = PaddingValues(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DotRing(
                 1f, size = 56.dp, dots = 28, threshold = null,
-                litColor = if (active) c.onInvert else c.text, offColor = if (active) c.onInvert.copy(alpha = 0.25f) else c.outline,
+                litColor = if (active) c.onLit else c.text, offColor = if (active) c.onLit.copy(alpha = 0.25f) else c.outline,
             ) {
                 Text(p.initials, style = DotType.cardTitle.copy(fontSize = 15.sp, lineHeight = 18.sp), color = ink, maxLines = 1)
             }

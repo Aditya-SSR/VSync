@@ -317,11 +317,10 @@ private fun MainShell(keyboardOpen: Boolean) {
             enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
         ) {
             if (App.prefs.uiStyle == "dot") {
-                // A red dot on Academics while any course is below 75 %.
-                val risk = com.minimallabs.vsync.feature.academics.AttendanceSummary.now().atRisk
+                // No badge on Academics: the attendance numbers already say when a course is low.
                 com.minimallabs.vsync.ui.dot.DotTabBar(
                     dotTabItems(), Tabs.index, Modifier.navigationBarsPadding().padding(bottom = 10.dp),
-                    badges = if (risk) setOf(2) else emptySet(), scroll = scroll,
+                    scroll = scroll,
                 ) { Tabs.index = it }
             } else {
                 FloatingTabBar(tabItems(), Tabs.index, Modifier.navigationBarsPadding().padding(bottom = 10.dp), scroll) { Tabs.index = it }

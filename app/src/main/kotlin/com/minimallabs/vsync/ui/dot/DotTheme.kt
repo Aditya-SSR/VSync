@@ -108,6 +108,15 @@ val DotColors.safe: Color get() = if (dark) Color(0xFF3DDC84) else Color(0xFF0E9
 val DotColors.edge: Color get() = if (dark) Color(0xFFFF8A1F) else Color(0xFFD9620A)
 val DotColors.below: Color get() = accent
 
+/**
+ * The "lit" state (selected tab, primary button, the card that is live). A big white fill on black glares, so in
+ * dark mode it is a raised graphite surface with a bright hairline and white ink; light mode keeps black with white ink.
+ * Small accents (a dot, the calendar's today ring) may still use [DotColors.invert].
+ */
+val DotColors.lit: Color get() = if (dark) Color(0xFF242427) else text
+val DotColors.onLit: Color get() = if (dark) text else bg
+val DotColors.litEdge: Color get() = if (dark) text.copy(alpha = 0.78f) else text
+
 fun dotColors(dark: Boolean) = if (dark) DotDark else DotLight
 
 /** Material scheme for the pages not redesigned yet: they pick up the monochrome look automatically. */

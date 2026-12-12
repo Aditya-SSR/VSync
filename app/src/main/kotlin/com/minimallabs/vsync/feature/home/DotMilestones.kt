@@ -54,6 +54,8 @@ import com.minimallabs.vsync.ui.dot.DotPillButton
 import com.minimallabs.vsync.ui.dot.DotRow
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.dotLit
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import com.minimallabs.vsync.ui.dot.restroked
 import java.time.LocalDate
@@ -232,9 +234,9 @@ internal fun DotAddMilestonePage() {
                         val on = minutes == before
                         Box(
                             Modifier.clip(CircleShape)
-                                .let { if (on) it.background(c.invert) else it.border(1.dp, c.outlineStrong, CircleShape) }
+                                .let { if (on) it.dotLit(CircleShape) else it.border(1.dp, c.outlineStrong, CircleShape) }
                                 .clickable { before = minutes }.padding(horizontal = 14.dp, vertical = 9.dp),
-                        ) { MonoLabel(name, color = if (on) c.onInvert else c.text, style = DotType.labelSmall) }
+                        ) { MonoLabel(name, color = if (on) c.onLit else c.text, style = DotType.labelSmall) }
                     }
                 }
             }

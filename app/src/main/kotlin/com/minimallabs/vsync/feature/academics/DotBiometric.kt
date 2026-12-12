@@ -34,6 +34,9 @@ import com.minimallabs.vsync.ui.dot.DotDivider
 import com.minimallabs.vsync.ui.dot.DotIcons
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.lit
+import com.minimallabs.vsync.ui.dot.litEdge
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -76,18 +79,18 @@ internal fun DotBiometricPage(
                 DotCard(inverted = true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            MonoLabel("Entries", color = c.onInvert.copy(alpha = 0.6f), style = DotType.labelSmall)
+                            MonoLabel("Entries", color = c.onLit.copy(alpha = 0.6f), style = DotType.labelSmall)
                             Spacer(Modifier.height(6.dp))
-                            Text("%02d".format(rows.size), style = DotType.statLarge, color = c.onInvert, maxLines = 1)
+                            Text("%02d".format(rows.size), style = DotType.statLarge, color = c.onLit, maxLines = 1)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             val first = rows.firstOrNull { it.inTime.isNotBlank() }?.inTime
                             val last = rows.lastOrNull { it.outTime.isNotBlank() }?.outTime
-                            MonoLabel("First in", color = c.onInvert.copy(alpha = 0.6f), style = DotType.labelSmall)
-                            Text(first ?: "-", style = DotType.data, color = c.onInvert, maxLines = 1)
+                            MonoLabel("First in", color = c.onLit.copy(alpha = 0.6f), style = DotType.labelSmall)
+                            Text(first ?: "-", style = DotType.data, color = c.onLit, maxLines = 1)
                             Spacer(Modifier.height(10.dp))
-                            MonoLabel("Last out", color = c.onInvert.copy(alpha = 0.6f), style = DotType.labelSmall)
-                            Text(last ?: "-", style = DotType.data, color = c.onInvert, maxLines = 1)
+                            MonoLabel("Last out", color = c.onLit.copy(alpha = 0.6f), style = DotType.labelSmall)
+                            Text(last ?: "-", style = DotType.data, color = c.onLit, maxLines = 1)
                         }
                     }
                 }
@@ -101,14 +104,14 @@ internal fun DotBiometricPage(
 private fun DotBioDay(d: LocalDate, on: Boolean, isToday: Boolean, onClick: () -> Unit) {
     val c = LocalDot.current
     val shape = RoundedCornerShape(22.dp)
-    val ink = if (on) c.onInvert else c.text
+    val ink = if (on) c.onLit else c.text
     Column(
-        Modifier.width(62.dp).clip(shape).background(if (on) c.invert else c.surface)
-            .let { if (on) it else it.border(1.dp, c.outline, shape) }
+        Modifier.width(62.dp).clip(shape).background(if (on) c.lit else c.surface)
+            .border(1.dp, if (on) c.litEdge else c.outline, shape)
             .clickable(onClick = onClick).padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        MonoLabel(d.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)), color = if (on) c.onInvert.copy(alpha = 0.6f) else c.textSecondary, style = DotType.labelSmall)
+        MonoLabel(d.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)), color = if (on) c.onLit.copy(alpha = 0.6f) else c.textSecondary, style = DotType.labelSmall)
         Spacer(Modifier.height(6.dp))
         Text("${d.dayOfMonth}", style = DotType.cardTitle, color = ink, maxLines = 1)
         Spacer(Modifier.height(8.dp))

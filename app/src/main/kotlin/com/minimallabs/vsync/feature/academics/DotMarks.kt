@@ -1,6 +1,7 @@
 package com.minimallabs.vsync.feature.academics
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -23,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.minimallabs.vsync.core.App
@@ -42,6 +45,7 @@ import com.minimallabs.vsync.ui.dot.DotSegmented
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
 import com.minimallabs.vsync.ui.dot.MonoLabel
+import com.minimallabs.vsync.ui.dot.safe
 
 /**
  * Marks in the Dot style: Theory / Lab / Project in a pill, two figures for the whole set, then each course
@@ -147,8 +151,8 @@ private fun DotMarkCard(m: Mark) {
                 DotDivider()
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Figure("Gained", "%.1f".format(st.got), Modifier.weight(1f))
-                    Figure("Lost", "%.1f".format(lost), Modifier.weight(1f))
+                    Figure("Gained", "%.1f".format(st.got), Modifier.weight(1f), c.safe)
+                    Figure("Lost", "%.1f".format(lost), Modifier.weight(1f), if (lost > 0.004) c.accent else c.textSecondary)
                 }
                 Spacer(Modifier.height(6.dp))
                 for (d in m.details) Component(d)
@@ -165,12 +169,15 @@ private fun DotMarkCard(m: Mark) {
 }
 
 @Composable
-private fun Figure(label: String, value: String, modifier: Modifier) {
-    val c = LocalDot.current
+private fun Figure(label: String, value: String, modifier: Modifier, tint: Color) {
     Column(modifier) {
-        MonoLabel(label, style = DotType.labelSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+            Spacer(Modifier.width(6.dp))
+            MonoLabel(label, style = DotType.labelSmall)
+        }
         Spacer(Modifier.height(4.dp))
-        Text(value, style = DotType.cardTitle, color = c.text)
+        Text(value, style = DotType.cardTitle, color = tint)
     }
 }
 
@@ -191,11 +198,12 @@ private fun Component(d: MarkDetail) {
         }
         Spacer(Modifier.height(8.dp))
         if (score != null && max != null && max > 0) {
-            DotBar((score / max).toFloat(), segments = 28, height = 5.dp)
+            // Green is what was earned; the rest of the bar is a faint red, so what was lost is visible at a glance.
+            DotBar((score / max).toFloat(), segments = 28, height = 5.dp, litColor = c.safe, offColor = c.accent.copy(alpha = 0.32f))
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MonoLabel("Counts ${trimNumber(wm ?: 0.0)} of ${trimNumber(w ?: 0.0)}", Modifier.weight(1f), style = DotType.labelSmall)
-                if (lost != null && lost > 0.004) MonoLabel("−${trimNumber(Math.round(lost * 100) / 100.0)} lost", style = DotType.labelSmall, color = c.textTertiary)
+                if (lost != null && lost > 0.004) MonoLabel("−${trimNumber(Math.round(lost * 100) / 100.0)} lost", style = DotType.labelSmall, color = c.accent)
             }
             if (d.remark.isNotBlank() && d.remark != "-") MonoLabel(d.remark, style = DotType.labelSmall, color = c.textTertiary)
         } else {

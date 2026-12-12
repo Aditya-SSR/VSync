@@ -16,6 +16,7 @@ import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.Coffee
 import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.FingerprintPattern
+import com.composables.icons.lucide.Github
 import com.composables.icons.lucide.Globe
 import com.composables.icons.lucide.GraduationCap
 import com.composables.icons.lucide.Hash
@@ -67,6 +68,7 @@ object DotIcons {
     val Outing get() = t(Lucide.Plane)
     val Faculty get() = t(Lucide.Users)
     val Web get() = t(Lucide.Globe)
+    val Github get() = t(Lucide.Github)
     val More get() = t(Lucide.Ellipsis)
 
     val Profiles get() = t(Lucide.Users)

@@ -74,6 +74,8 @@ import com.minimallabs.vsync.ui.dot.DotRing
 import com.minimallabs.vsync.ui.dot.DotSegmented
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.dotLit
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import com.minimallabs.vsync.ui.dot.restroked
 import kotlinx.coroutines.launch
@@ -222,11 +224,11 @@ private fun DotChoiceChips(options: List<String>, selected: String?, onPick: (St
             val on = o == selected
             Box(
                 Modifier.height(40.dp).clip(CircleShape)
-                    .let { if (on) it.background(c.invert) else it.border(1.dp, c.outlineStrong, CircleShape) }
+                    .let { if (on) it.dotLit(CircleShape) else it.border(1.dp, c.outlineStrong, CircleShape) }
                     .clickable(remember { MutableInteractionSource() }, null) { onPick(o) }
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
-            ) { MonoLabel(o, color = if (on) c.onInvert else c.text, style = DotType.labelSmall) }
+            ) { MonoLabel(o, color = if (on) c.onLit else c.text, style = DotType.labelSmall) }
         }
     }
 }
@@ -255,7 +257,7 @@ private fun DotStatusChip(status: String) {
     val label = OutingRules.statusLabel(status)
     val approved = label == "Approved"
     val ink = when (label) {
-        "Approved" -> c.onInvert
+        "Approved" -> c.onLit
         "Rejected" -> c.accent
         "Pending" -> c.text
         else -> c.textSecondary
@@ -266,7 +268,7 @@ private fun DotStatusChip(status: String) {
         else -> c.outline
     }
     Box(
-        Modifier.clip(CircleShape).let { if (approved) it.background(c.invert) else it.border(1.dp, edge, CircleShape) }
+        Modifier.clip(CircleShape).let { if (approved) it.dotLit(CircleShape) else it.border(1.dp, edge, CircleShape) }
             .padding(horizontal = 12.dp, vertical = 5.dp),
     ) { MonoLabel(label, color = ink, style = DotType.labelSmall) }
 }

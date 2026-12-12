@@ -46,6 +46,7 @@ import com.minimallabs.vsync.ui.dot.DotSegmented
 import com.minimallabs.vsync.ui.dot.DotTileShape
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import com.minimallabs.vsync.ui.rememberTicks
 import com.minimallabs.vsync.ui.staggerIn
@@ -159,9 +160,9 @@ private fun DotOnbGlance() = DotOnbPage {
                         Modifier.weight(1f).height(124.dp).staggerIn(i, "dotglance"),
                         inverted = hero, shape = DotTileShape, padding = PaddingValues(18.dp),
                     ) {
-                        Icon(t.icon, null, Modifier.size(28.dp), tint = if (hero) c.onInvert else c.text)
+                        Icon(t.icon, null, Modifier.size(28.dp), tint = if (hero) c.onLit else c.text)
                         Spacer(Modifier.weight(1f))
-                        MonoLabel(t.label, color = if (hero) c.onInvert else c.text, style = DotType.label)
+                        MonoLabel(t.label, color = if (hero) c.onLit else c.text, style = DotType.label)
                     }
                 }
             }

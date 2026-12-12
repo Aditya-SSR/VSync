@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minimallabs.vsync.core.App
-import com.minimallabs.vsync.core.PRIVACY_POLICY_URL
 import com.minimallabs.vsync.core.Semesters
 import com.minimallabs.vsync.feature.auth.GmailOtpStore
 import com.minimallabs.vsync.ui.LocalNav
@@ -134,7 +133,6 @@ internal fun DotSettingsBody(onPickSemester: () -> Unit, onShowProfiles: () -> U
 
     DotGroup("About") {
         row { DotRow("Website", null, DotIcons.Web, value = "↗", chevron = false, onClick = { openUrl(context, WEBSITE_URL) }) }
-        row { DotRow("Privacy policy", null, DotIcons.Privacy, value = "↗", chevron = false, onClick = { openUrl(context, PRIVACY_POLICY_URL) }) }
         row { DotRow("About", null, DotIcons.About, onClick = { nav.push { AboutPage() } }) }
     }
 

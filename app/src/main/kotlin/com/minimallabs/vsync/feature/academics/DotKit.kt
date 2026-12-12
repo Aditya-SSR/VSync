@@ -43,6 +43,8 @@ import com.minimallabs.vsync.ui.dot.DotIcons
 import com.minimallabs.vsync.ui.dot.DotRing
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.dotLit
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 
 /*
@@ -154,10 +156,10 @@ internal fun DotKitButton(
 ) {
     val c = LocalDot.current
     val alpha = if (enabled) 1f else 0.4f
-    val ink = (if (filled) c.onInvert else c.text).copy(alpha = alpha)
+    val ink = (if (filled) c.onLit else c.text).copy(alpha = alpha)
     Row(
         modifier.height(44.dp).clip(CircleShape)
-            .let { if (filled) it.background(c.invert.copy(alpha = alpha)) else it.border(1.dp, c.outlineStrong, CircleShape) }
+            .let { if (filled) it.dotLit(CircleShape, alpha) else it.border(1.dp, c.outlineStrong, CircleShape) }
             .clickable(remember { MutableInteractionSource() }, null, enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,

@@ -78,7 +78,7 @@ fun DotAlert(
                 if (dismissLabel != null) DotPillButton(dismissLabel, Modifier.weight(1f), onClick = onDismiss)
                 DotPillButton(
                     confirmLabel, Modifier.weight(1f), filled = true, enabled = confirmEnabled,
-                    fill = if (destructive) c.accent else c.invert, ink = if (destructive) Color.White else c.onInvert, onClick = onConfirm,
+                    fill = if (destructive) c.accent else c.lit, ink = if (destructive) Color.White else c.onLit, onClick = onConfirm,
                 )
             }
         }
@@ -92,15 +92,15 @@ fun DotPillButton(
     modifier: Modifier = Modifier,
     filled: Boolean = false,
     enabled: Boolean = true,
-    fill: Color = LocalDot.current.invert,
-    ink: Color = LocalDot.current.onInvert,
+    fill: Color = LocalDot.current.lit,
+    ink: Color = LocalDot.current.onLit,
     onClick: () -> Unit,
 ) {
     val c = LocalDot.current
     val alpha = if (enabled) 1f else 0.35f
     Box(
         modifier.height(48.dp).clip(CircleShape)
-            .then(if (filled) Modifier.background(fill.copy(alpha = alpha)) else Modifier.border(1.dp, c.outlineStrong, CircleShape))
+            .then(if (filled && fill == c.lit) Modifier.dotLit(CircleShape, alpha) else if (filled) Modifier.background(fill.copy(alpha = alpha)) else Modifier.border(1.dp, c.outlineStrong, CircleShape))
             .clickable(remember { MutableInteractionSource() }, null, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -133,11 +133,11 @@ fun DotSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit)
 fun DotToast(data: SnackbarData, modifier: Modifier = Modifier) {
     val c = LocalDot.current
     Row(
-        modifier.clip(CircleShape).background(c.invert).padding(start = 18.dp, end = 22.dp, top = 14.dp, bottom = 14.dp),
+        modifier.clip(CircleShape).dotLit(CircleShape).padding(start = 18.dp, end = 22.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(c.accent))
         Spacer(Modifier.size(12.dp))
-        Text(data.visuals.message, style = DotType.bodySmall, color = c.onInvert, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start)
+        Text(data.visuals.message, style = DotType.bodySmall, color = c.onLit, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start)
     }
 }

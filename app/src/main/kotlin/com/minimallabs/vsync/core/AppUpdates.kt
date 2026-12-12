@@ -24,12 +24,12 @@ import java.net.URL
  * "Update to continue": when a newer version exists the app shows a full-screen [com.minimallabs.vsync.ui.UpdateScreen] and
  * nothing else until the student updates. Two sources, either one raises it:
  *  1. Play, for builds installed from the store (the Play update API says an update is waiting).
- *  2. `update.json` on the repo's main branch (`{"latest":"2.2.0"}`), for sideloaded builds and testers.
+ *  2. `update.json` on the repo's main branch (`{"latest":"2.2.1"}`), for sideloaded builds and testers.
  * Both fail open: offline, an unreachable file or a build not from Play never blocks anyone.
  */
 object AppUpdates {
     private const val PACKAGE = "com.minimallabs.vsync"
-    private const val FEED = "https://raw.githubusercontent.com/Aditya-SSR/VSync-Kotlin/main/update.json"
+    private const val FEED = "https://raw.githubusercontent.com/Aditya-SSR/VSync/main/update.json"
 
     private var playAvailable by mutableStateOf(false)
     private var remoteLatest by mutableStateOf<String?>(null)

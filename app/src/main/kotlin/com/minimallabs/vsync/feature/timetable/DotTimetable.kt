@@ -52,6 +52,8 @@ import com.minimallabs.vsync.ui.dot.DotDivider
 import com.minimallabs.vsync.ui.dot.DotIcons
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.dotLit
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import java.time.LocalDate
 import java.time.LocalTime
@@ -108,12 +110,12 @@ private fun WeekStrip(days: List<Int>, selected: Int, todayIso: Int, dateOf: (In
         val slot = maxWidth / days.size
         val index = days.indexOf(selected).coerceAtLeast(0)
         val x by animateDpAsState(slot * index, spring(dampingRatio = 0.8f, stiffness = 520f), label = "pill")
-        Box(Modifier.offset(x = x).width(slot).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(c.invert))
+        Box(Modifier.offset(x = x).width(slot).fillMaxHeight().clip(RoundedCornerShape(20.dp)).dotLit(RoundedCornerShape(20.dp)))
         Row(Modifier.fillMaxSize()) {
             for (d in days) {
                 val on = d == selected
-                val ink by animateColorAsState(if (on) c.onInvert else c.text, tween(120), label = "ink")
-                val soft by animateColorAsState(if (on) c.onInvert.copy(alpha = 0.6f) else c.textSecondary, tween(120), label = "soft")
+                val ink by animateColorAsState(if (on) c.onLit else c.text, tween(120), label = "ink")
+                val soft by animateColorAsState(if (on) c.onLit.copy(alpha = 0.6f) else c.textSecondary, tween(120), label = "soft")
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clickable(remember { MutableInteractionSource() }, null) { onPick(d) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,

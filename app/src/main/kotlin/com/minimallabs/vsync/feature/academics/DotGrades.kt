@@ -59,6 +59,9 @@ import com.minimallabs.vsync.ui.dot.DotRing
 import com.minimallabs.vsync.ui.dot.DotRow
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.lit
+import com.minimallabs.vsync.ui.dot.litEdge
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import com.minimallabs.vsync.ui.dot.restroked
 import com.minimallabs.vsync.ui.rememberTicks
@@ -205,12 +208,12 @@ private fun DotGradeFilter(options: List<String>, selected: String, onPick: (Str
             val on = o == selected
             Box(
                 Modifier.clip(CircleShape)
-                    .background(if (on) c.invert else Color.Transparent)
-                    .border(1.dp, if (on) c.invert else c.outlineStrong, CircleShape)
+                    .background(if (on) c.lit else Color.Transparent)
+                    .border(1.dp, if (on) c.litEdge else c.outlineStrong, CircleShape)
                     .clickable { onPick(o) }
                     .padding(horizontal = 14.dp, vertical = 9.dp),
             ) {
-                MonoLabel(o, color = if (on) c.onInvert else c.text, style = DotType.labelSmall)
+                MonoLabel(o, color = if (on) c.onLit else c.text, style = DotType.labelSmall)
             }
         }
     }
@@ -223,11 +226,11 @@ private fun DotGradeRow(course: GradeCourse, showMonth: Boolean) {
     val g = course.grade.trim().ifBlank { "-" }
     val fail = dotGradeFail(g)
     val top = dotGradeTop(g)
-    val edge = when { top -> c.invert; fail -> c.accent; else -> c.outlineStrong }
-    val ink = when { top -> c.onInvert; fail -> c.accent; else -> c.text }
+    val edge = when { top -> c.litEdge; fail -> c.accent; else -> c.outlineStrong }
+    val ink = when { top -> c.onLit; fail -> c.accent; else -> c.text }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(56.dp).clip(CircleShape).background(if (top) c.invert else Color.Transparent).border(1.dp, edge, CircleShape),
+            Modifier.size(56.dp).clip(CircleShape).background(if (top) c.lit else Color.Transparent).border(1.dp, edge, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             val size = if (g.length > 2) 13.sp else 22.sp

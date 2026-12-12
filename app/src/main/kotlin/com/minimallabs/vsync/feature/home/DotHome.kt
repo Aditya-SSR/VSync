@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,8 +73,6 @@ internal fun DotHomeBody(nowMs: Long) {
     val minute = clock.hour * 60 + clock.minute
     val classes = App.user?.timetable?.let { sortedClasses(it, today.dayOfWeek.value) }.orEmpty()
 
-    Spacer(Modifier.height(2.dp))
-
     // The next class.
     NextClass(classes, minute)
 
@@ -92,7 +91,7 @@ internal fun DotHomeBody(nowMs: Long) {
 private fun NextClass(classes: List<Day>, minute: Int) {
     val c = LocalDot.current
     if (classes.isEmpty()) {
-        DotCard {
+        DotCard(Modifier.fillMaxWidth()) {
             MonoLabel("Today")
             Spacer(Modifier.height(10.dp))
             Text("NO CLASSES", style = DotType.title, color = c.text)
@@ -123,9 +122,9 @@ private fun ClassCard(d: Day, minute: Int) {
     val e = minutesOf(d.endTime) ?: s
     val live = minute in s until e
     val past = minute >= e
-    // White is "now": the class on now is the one inverted card. The rest are black.
-    val ink = if (live) c.onInvert else c.text
-    val soft = if (live) c.onInvert.copy(alpha = 0.6f) else c.textSecondary
+    // "Now" stays a black card: a bright outline and the red dot mark it, never a white fill.
+    val ink = c.text
+    val soft = c.textSecondary
     val time = formatTo12Hour(d.startTime).split(' ')
     val hm = time.firstOrNull().orEmpty().split(':')
     val away = (s - minute).coerceAtLeast(1)
@@ -140,14 +139,15 @@ private fun ClassCard(d: Day, minute: Int) {
         away < 60 -> "$away" to "min"
         else -> "${away / 60}h" to "${away % 60} min"
     }
-    DotCard(inverted = live, padding = androidx.compose.foundation.layout.PaddingValues(20.dp)) {
+    // Every class card is as tall as one with a two-line title, so swiping between them never moves what is below.
+    DotCard(Modifier.heightIn(min = 244.dp), highlight = live, padding = androidx.compose.foundation.layout.PaddingValues(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (live) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(c.accent))
                 Spacer(Modifier.width(8.dp))
             }
             MonoLabel(if (live) "On now" else if (past) "Done" else "Up next", Modifier.weight(1f), color = ink, style = DotType.labelSmall)
-            Box(Modifier.clip(CircleShape).border(1.dp, if (live) ink.copy(alpha = 0.3f) else c.outlineStrong, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp)) {
+            Box(Modifier.clip(CircleShape).border(1.dp, c.outlineStrong, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp)) {
                 MonoLabel(if (isLabClass(d)) "Lab" else "Theory", color = soft, style = DotType.labelSmall)
             }
         }
@@ -170,7 +170,7 @@ private fun ClassCard(d: Day, minute: Int) {
                 MonoLabel("Until ${formatTo12Hour(d.endTime)}", color = soft, style = DotType.labelSmall)
             }
             Spacer(Modifier.width(12.dp))
-            DotRing(fraction, size = 96.dp, dots = 32, threshold = null, litColor = ink, offColor = ink.copy(alpha = if (live) 0.16f else 0.0f).let { if (live) it else c.outline }) {
+            DotRing(fraction, size = 104.dp, dots = 32, threshold = null, litColor = ink, offColor = c.outline) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(big, style = DotType.cardTitle, color = ink, maxLines = 1)
                     MonoLabel(small, color = soft, style = DotType.labelSmall)

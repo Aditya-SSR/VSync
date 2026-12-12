@@ -165,9 +165,12 @@ fun Page(
                     ) { Icon(if (dot) com.minimallabs.vsync.ui.dot.DotIcons.Back else Lucide.ArrowLeft, "Back", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface) }
                     Spacer(Modifier.width(14.dp))
                 }
+                // Dot: the four tab roots wear the dot-matrix title; pages with a back arrow use the clean sans, so the dots stay a signature.
+                val dotTitle = if (back) com.minimallabs.vsync.ui.dot.DotType.cardTitle.copy(fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.4).sp)
+                    else com.minimallabs.vsync.ui.dot.DotType.title.copy(fontSize = 28.sp, lineHeight = 32.sp)
                 Text(
-                    if (dot) title.uppercase() else title,
-                    style = titleStyle ?: if (dot) com.minimallabs.vsync.ui.dot.DotType.title.copy(fontSize = 28.sp, lineHeight = 32.sp) else MaterialTheme.typography.headlineLarge,
+                    if (dot && !back) title.uppercase() else title,
+                    style = titleStyle ?: if (dot) dotTitle else MaterialTheme.typography.headlineLarge,
                     maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
                 actions()

@@ -47,6 +47,7 @@ import com.minimallabs.vsync.ui.dot.DotRing
 import com.minimallabs.vsync.ui.dot.DotSegmented
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import com.minimallabs.vsync.ui.rememberLoader
 import com.minimallabs.vsync.ui.rememberTicks
@@ -170,7 +171,7 @@ private fun DotExamProgress(done: Int, total: Int) {
 @Composable
 private fun DotExamHero(date: LocalDate, type: String, s: ExamSubject, today: LocalDate, onOpenTab: (Int) -> Unit) {
     val c = LocalDot.current
-    val ink = c.onInvert
+    val ink = c.onLit
     val days = ChronoUnit.DAYS.between(today, date).toInt()
     val typeIndex = DOT_EXAM_KEYS.indexOf(type)
     // Fuller as the exam nears: nearly empty at 30 days or more, full on the day.

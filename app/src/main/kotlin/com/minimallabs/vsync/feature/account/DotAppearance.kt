@@ -67,6 +67,7 @@ import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.Geist
 import com.minimallabs.vsync.ui.dot.JetBrainsMono
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import com.minimallabs.vsync.ui.dot.RobotoMono
 import com.minimallabs.vsync.ui.rememberTicks
@@ -198,8 +199,8 @@ internal fun DotAppearancePage() {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     fonts.forEachIndexed { i, key ->
                         val on = i == selected
-                        val ink = if (on) c.onInvert else c.text
-                        val quiet = if (on) c.onInvert.copy(alpha = 0.65f) else c.textSecondary
+                        val ink = if (on) c.onLit else c.text
+                        val quiet = if (on) c.onLit.copy(alpha = 0.65f) else c.textSecondary
                         DotCard(
                             Modifier.fillMaxWidth(), onClick = { App.updatePrefs { it.copy(dotFont = key) } }, inverted = on,
                             padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 16.dp),
@@ -212,9 +213,9 @@ internal fun DotAppearancePage() {
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Box(
-                                    Modifier.size(18.dp).clip(CircleShape).border(1.5.dp, if (on) c.onInvert else c.outlineStrong, CircleShape),
+                                    Modifier.size(18.dp).clip(CircleShape).border(1.5.dp, if (on) c.onLit else c.outlineStrong, CircleShape),
                                     contentAlignment = Alignment.Center,
-                                ) { if (on) Box(Modifier.size(8.dp).clip(CircleShape).background(c.onInvert)) }
+                                ) { if (on) Box(Modifier.size(8.dp).clip(CircleShape).background(c.onLit)) }
                             }
                         }
                     }
@@ -313,7 +314,7 @@ internal fun DotCustomizationPage() {
 
 // ------------------------------------------------------------------ About
 
-/** About in the Dot style: the mark in a dotted ring, the stack as chips, the builders as outlined cards. */
+/** About in the Dot style: the mark in a dotted ring, what the app is, how the OTP is read, the builders, the links. */
 @Composable
 internal fun DotAboutPage() {
     val c = LocalDot.current
@@ -325,27 +326,34 @@ internal fun DotAboutPage() {
             Text("V-Sync", style = DotType.cardTitle, color = c.text)
         }
         DotCard {
-            Text("Made in Kotlin, powered by Rust", style = DotType.cardTitle, color = c.text)
+            Text("Native to Android", style = DotType.cardTitle, color = c.text)
             Spacer(Modifier.height(8.dp))
             Text(
-                "A native Kotlin app on top of an advanced Rust scraper that talks to VTOP for you. " +
-                    "It reads your login OTP automatically from your own Gmail, keeps your data on this phone, " +
-                    "and works offline from what it has saved.",
+                "V-Sync is built in Kotlin, native to Android. A Rust scraper collects your data from VTOP, " +
+                    "and everything is processed and stored locally, on your device only.",
                 style = DotType.bodySmall, color = c.textSecondary,
             )
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (tag in listOf("Kotlin", "Jetpack Compose", "Rust scraper", "Automatic OTP", "Offline first")) DotChip(tag)
+        }
+        DotCard {
+            MonoLabel("Automatic OTP", style = DotType.labelSmall)
+            Spacer(Modifier.height(6.dp))
+            Text("How your code is fetched", style = DotType.cardTitle, color = c.text)
+            Spacer(Modifier.height(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                DotAboutStep(1, "An on-device Kotlin mail reader signs in to your own Gmail over secure IMAP, with an app password you create.")
+                DotAboutStep(2, "It reads only the newest email from noreply.sdc@vitap.ac.in, read-only, and only while a login is waiting.")
+                DotAboutStep(3, "It picks out the code and fills it in for you. No server of ours sits in between.")
             }
         }
         DotAccSection("Built by") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                DotAccBuilder("Lynx", "github.com/Aditya-SSR", R.drawable.avatar_lynx) { openUrl(context, "https://github.com/Aditya-SSR") }
-                DotAccBuilder("dgk", "github.com/dgk1503", R.drawable.avatar_dgk) { openUrl(context, "https://github.com/dgk1503") }
+                DotAccBuilder("Lynx", R.drawable.avatar_lynx) { openUrl(context, "https://github.com/Aditya-SSR") }
+                DotAccBuilder("dgk", R.drawable.avatar_dgk) { openUrl(context, "https://github.com/dgk1503") }
             }
         }
         Column {
             DotGroup {
+                row { DotRow("Source code", null, DotIcons.Github, value = "↗", chevron = false, onClick = { openUrl(context, REPO_URL) }) }
                 row { DotRow("Website", null, DotIcons.Web, value = "↗", chevron = false, onClick = { openUrl(context, WEBSITE_URL) }) }
                 row { DotRow("Privacy policy", null, DotIcons.Privacy, value = "↗", chevron = false, onClick = { openUrl(context, PRIVACY_POLICY_URL) }) }
             }
@@ -355,9 +363,22 @@ internal fun DotAboutPage() {
     }
 }
 
+/** One numbered line of an explanation: a small outlined mono number, then the sentence. */
+@Composable
+private fun DotAboutStep(n: Int, text: String) {
+    val c = LocalDot.current
+    Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.size(26.dp).clip(CircleShape).border(1.dp, c.outlineStrong, CircleShape), contentAlignment = Alignment.Center) {
+            MonoLabel("$n", color = c.text, style = DotType.labelSmall)
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(text, style = DotType.bodySmall, color = c.textSecondary, modifier = Modifier.weight(1f).padding(top = 3.dp))
+    }
+}
+
 /** One of the people behind the app: their GitHub photo, name and handle. */
 @Composable
-private fun DotAccBuilder(name: String, handle: String, photo: Int, onClick: () -> Unit) {
+private fun DotAccBuilder(name: String, photo: Int, onClick: () -> Unit) {
     val c = LocalDot.current
     DotCard(Modifier.fillMaxWidth(), onClick = onClick, padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -369,8 +390,6 @@ private fun DotAccBuilder(name: String, handle: String, photo: Int, onClick: () 
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = DotType.cardTitle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp))
-                MonoLabel(handle, color = c.textSecondary, style = DotType.labelSmall)
             }
             Spacer(Modifier.width(8.dp))
             MonoLabel("↗", color = c.textTertiary, style = DotType.body)

@@ -17,8 +17,8 @@ android {
         if (providers.gradleProperty("vsync.dev").orNull == "true") applicationIdSuffix = ".dev"
         minSdk = 24
         targetSdk = 36
-        versionCode = 203 // 2.2.0. Flutter's last was 1.5.1+15; every store release after must stay above the previous one
-        versionName = "2.2.0"
+        versionCode = 204 // 2.2.1. Flutter's last was 1.5.1+15; every store release after must stay above the previous one
+        versionName = "2.2.1"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 

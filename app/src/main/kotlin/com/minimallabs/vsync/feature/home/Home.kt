@@ -121,7 +121,8 @@ fun HomeTab() {
     }
     val p = App.prefs
     Page("", back = false, onRefresh = { loader.run { TimetableRepo.refresh() } }, refreshing = loader.loading) {
-        Spacer(Modifier.height(8.dp))
+        // Dot has no header band on Home, so its cards start right under the status bar.
+        if (p.uiStyle != "dot") Spacer(Modifier.height(8.dp))
         loader.error?.let { ErrorLine(it) }
         if (p.uiStyle == "dot") { DotHomeBody(now); return@Page }
         Box(Modifier.staggerIn(0, "home")) { ClassSlider(now) }

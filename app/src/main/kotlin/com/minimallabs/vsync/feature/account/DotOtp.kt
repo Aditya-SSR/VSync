@@ -69,6 +69,7 @@ import com.minimallabs.vsync.ui.dot.DotRing
 import com.minimallabs.vsync.ui.dot.DotRow
 import com.minimallabs.vsync.ui.dot.DotType
 import com.minimallabs.vsync.ui.dot.LocalDot
+import com.minimallabs.vsync.ui.dot.onLit
 import com.minimallabs.vsync.ui.dot.MonoLabel
 import com.minimallabs.vsync.ui.dot.restroked
 import com.minimallabs.vsync.ui.rememberTicks
@@ -260,8 +261,8 @@ private fun DotOtpHero(account: GmailOtpAccount?, enabled: Boolean, busy: Boolea
     val c = LocalDot.current
     val connected = account != null
     val live = connected && enabled && !busy
-    val ink = if (live) c.onInvert else c.text
-    val sub = if (live) c.onInvert.copy(alpha = 0.65f) else c.textSecondary
+    val ink = if (live) c.onLit else c.text
+    val sub = if (live) c.onLit.copy(alpha = 0.65f) else c.textSecondary
     val spin = rememberInfiniteTransition(label = "otpSpin")
     val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "a")
     DotCard(inverted = live) {

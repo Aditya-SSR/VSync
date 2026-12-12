@@ -136,6 +136,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 const val WEBSITE_URL = "https://v-sync-minimallabs.vercel.app"
+const val REPO_URL = "https://github.com/Aditya-SSR/VSync"
 
 internal fun greetingFor(hour: Int) = when {
     hour < 5 -> "Up late"
@@ -313,7 +314,6 @@ fun AccountTab() {
         }
         Group("About") {
             row { ListRow("Website", null, Lucide.Globe, onClick = { openUrl(context, WEBSITE_URL) }) }
-            row { ListRow("Privacy Policy", null, Lucide.ShieldCheck, onClick = { openUrl(context, PRIVACY_POLICY_URL) }) }
             row { ListRow("About", null, Lucide.Info, onClick = { nav.push { AboutPage() } }) }
         }
         Group {
@@ -524,22 +524,28 @@ internal fun AboutPage() {
             Detail("Version ${BuildConfig.VERSION_NAME}")
         }
         AppCard(container = scheme.surfaceContainer) {
-            Text("Made in Kotlin, powered by Rust", style = MaterialTheme.typography.titleMedium)
+            Text("Native to Android", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Detail(
-                "A native Kotlin app on top of an advanced Rust scraper that talks to VTOP for you. " +
-                    "It reads your login OTP automatically from your own Gmail, keeps your data on this phone, " +
-                    "and works offline from what it has saved.",
+                "V-Sync is built in Kotlin, native to Android. A Rust scraper collects your data from VTOP, " +
+                    "and everything is processed and stored locally, on your device only.",
             )
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (tag in listOf("Kotlin", "Jetpack Compose", "Rust scraper", "Automatic OTP", "Offline first")) Pill(tag.uppercase(), color = scheme.onSurfaceVariant)
-            }
+        }
+        AppCard(container = scheme.surfaceContainer) {
+            Text("How your OTP is fetched", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Detail(
+                "A small Kotlin mail reader inside the app signs in to your own Gmail over a secure IMAP connection, " +
+                    "using an app password you create. It looks only for the newest email from noreply.sdc@vitap.ac.in, " +
+                    "read-only, and only while a login is waiting, then types the code into VTOP for you. " +
+                    "No server of ours sits in between.",
+            )
         }
         Text("Built by", style = MaterialTheme.typography.titleSmall, color = scheme.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
-        Builder("Lynx", "github.com/Aditya-SSR", R.drawable.avatar_lynx) { openUrl(context, "https://github.com/Aditya-SSR") }
-        Builder("dgk", "github.com/dgk1503", R.drawable.avatar_dgk) { openUrl(context, "https://github.com/dgk1503") }
+        Builder("Lynx", R.drawable.avatar_lynx) { openUrl(context, "https://github.com/Aditya-SSR") }
+        Builder("dgk", R.drawable.avatar_dgk) { openUrl(context, "https://github.com/dgk1503") }
         Group(footer = "V-Sync is not affiliated with VIT-AP University.") {
+            row { ListRow("Source code", null, Lucide.Code, onClick = { openUrl(context, REPO_URL) }) }
             row { ListRow("Website", null, Lucide.Globe, onClick = { openUrl(context, WEBSITE_URL) }) }
             row { ListRow("Privacy Policy", null, Lucide.ShieldCheck, onClick = { openUrl(context, PRIVACY_POLICY_URL) }) }
         }
@@ -548,7 +554,7 @@ internal fun AboutPage() {
 
 /** One of the people behind the app: their GitHub photo, name and handle. */
 @Composable
-private fun Builder(name: String, handle: String, photo: Int, onClick: () -> Unit) {
+private fun Builder(name: String, photo: Int, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().softClickable(onClick).clip(CardShape).background(scheme.surfaceContainer).padding(16.dp),
@@ -558,7 +564,6 @@ private fun Builder(name: String, handle: String, photo: Int, onClick: () -> Uni
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleLarge)
-            Detail(handle)
         }
         Icon(Lucide.ChevronRight, null, Modifier.size(22.dp), tint = scheme.onSurfaceVariant)
     }

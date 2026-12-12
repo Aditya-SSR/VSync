@@ -35,8 +35,8 @@ import com.minimallabs.vsync.ui.rememberActivity
 import kotlinx.coroutines.delay
 
 /**
- * "Update to continue" in the Dot style: black, one red status line, a dotted ring that fills and empties around an arrow,
- * the version change in mono caps, and a single white pill. Covers every page and swallows touches and Back.
+ * "Update to continue" in the Dot style: black, a dotted ring that fills and empties around an arrow,
+ * a plain sentence about what to do, the version change in mono caps, and a single pill. Covers every page and swallows touches and Back.
  */
 @Composable
 fun DotUpdateScreen() {
@@ -47,19 +47,14 @@ fun DotUpdateScreen() {
     LaunchedEffect(Unit) { while (true) { fill = 1f; delay(2600); fill = 0.15f; delay(1600) } }
     Box(Modifier.fillMaxSize().background(c.bg).pointerInput(Unit) {}) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 24.dp)) {
-            Spacer(Modifier.height(18.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(c.accent))
-                MonoLabel("Update required", color = c.accent, style = DotType.labelSmall)
-            }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(32.dp))
             Text("UPDATE", style = DotType.title.copy(fontSize = 56.sp, lineHeight = 60.sp), color = c.text, maxLines = 1)
-            Spacer(Modifier.height(8.dp))
-            MonoLabel("To continue using V-Sync", color = c.textSecondary)
+            Spacer(Modifier.height(16.dp))
+            Text("Update to the latest version of V-Sync to continue.", style = DotType.cardTitle, color = c.text)
             Spacer(Modifier.weight(1f))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                DotRing(fill, size = 220.dp, dots = 64, threshold = null) {
-                    Icon(DotIcons.Update, null, Modifier.size(64.dp), tint = c.text)
+                DotRing(fill, size = 208.dp, dots = 40, threshold = null) {
+                    Icon(DotIcons.Update, null, Modifier.size(60.dp), tint = c.text)
                 }
             }
             Spacer(Modifier.height(28.dp))
